@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /issues/{issueId}
+    // Fields:
+    //   - title: string (required, 1-100 chars)
+    //   - description: string (required, 1-1000 chars)
+    //   - status: string (required, ['Reported', 'Validated', 'Resolved', 'Hazard'])
+    //   - location: map (required)
+    //     - lat: number (required)
+    //     - lng: number (required)
+    //     - address: string (required, 1-200 chars)
+    //   - category: string (required, ['Roads', 'Sanitation', 'Lighting', 'Parks'])
+    //   - upvotes: integer (required, >= 0)
+    //   - author: string (required, 1-50 chars)
+    //   - authorUid: string (required, matches auth.uid)
+    //   - timestamp: string (required, ISO 8601 format)
+    //   - imageUrl: string (optional, URL format)
+    //   - warden: string (optional, UID)
+    //   - comments: list (optional, list of comment maps)
+    //   - resolutionEvidence: string (optional, URL format)
+    //
+    // Collection: /users/{userId}
+    // Fields:
+    //   - uid: string (required, matches userId)
+    //   - displayName: string (required, 1-50 chars)
+    //   - email: string (required, email format)
+    //   - photoURL: string (optional, URL format)
+    //   - role: string (required, ['citizen', 'warden', 'admin'])
+    //   - civicPoints: integer (required, >= 0)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (
+          (request.auth.token.email == "justpiyushsharma@gmail.com" && request.auth.token.email_verified == true) ||
+          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+        );
+    }
+
+    function isWarden() {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'warden';
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidIssue(data) {
+      return hasRequiredFields(['title', 'description', 'status', 'location', 'category', 'upvotes', 'author', 'authorUid', 'timestamp']) &&
+             hasOnlyAllowedFields(['title', 'description', 'status', 'location', 'category', 'upvotes', 'author', 'authorUid', 'timestamp', 'imageUrl', 'warden', 'comments', 'resolutionEvidence']) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+             data.status in ['Reported', 'Validated', 'Resolved', 'Hazard'] &&
+             data.category in ['Roads', 'Sanitation', 'Lighting', 'Parks'] &&
+             data.upvotes is int && data.upvotes >= 0 &&
+             data.author is string && data.author.size() >= 1 && data.author.size() <= 50 &&
+             (request.method == 'create' ? data.authorUid == request.auth.uid : data.authorUid == resource.data.authorUid) &&
+             isValidDateString(data.timestamp) &&
+             (data.location.lat is number && data.location.lng is number && data.location.address is string && data.location.address.size() <= 200) &&
+             (!('imageUrl' in data) || isValidUrl(data.imageUrl)) &&
+             (!('warden' in data) || data.warden is string) &&
+             (!('comments' in data) || data.comments is list) &&
+             (!('resolutionEvidence' in data) || isValidUrl(data.resolutionEvidence));
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'displayName', 'email', 'role', 'civicPoints']) &&
+             hasOnlyAllowedFields(['uid', 'displayName', 'email', 'photoURL', 'role', 'civicPoints']) &&
+             data.uid == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             isValidEmail(data.email) &&
+             data.role in ['citizen', 'warden', 'admin'] &&
+             data.civicPoints is int && data.civicPoints >= 0 &&
+             (!('photoURL' in data) || isValidUrl(data.photoURL));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can read their own profile, or admins can read any profile
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can create their own profile with 'citizen' role, or admins can create any
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.role == 'citizen') || isAdmin());
+      
+      // Users can update their own profile but cannot change their role, or admins can update any
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+      
+      allow delete: if isAdmin();
+    }
+
+    match /test/connection {
+      allow read: if true;
+    }
+
+    match /issues/{issueId} {
+      // Authenticated users can read issues
+      allow read: if isAuthenticated();
+      
+      // Any authenticated user can create an issue
+      allow create: if isAuthenticated() && isValidIssue(request.resource.data);
+      
+      // Update rules:
+      // 1. Owners can update anything (validated by isValidIssue)
+      // 2. Wardens/Admins can update anything (validated by isValidIssue)
+      // 3. Any authenticated user can upvote or comment
+      allow update: if isAuthenticated() && isValidIssue(request.resource.data) && 
+                    (
+                      isOwner(resource.data.authorUid) || 
+                      isWarden() || 
+                      isAdmin() ||
+                      (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotes', 'comments']))
+                    );
+      
+      allow delete: if isAdmin();
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

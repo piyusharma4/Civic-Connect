@@ -1,0 +1,328 @@
+import React, { useEffect, useState } from 'react';
+import { X, ThumbsUp, MessageSquare, Share2, MapPin, Clock, User, Shield, CheckCircle2, AlertTriangle, Loader2, Camera, TrendingUp, Maximize2, ArrowUp, Flag, Send } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Issue, Comment } from '../types';
+import { cn } from '@/src/lib/utils';
+import { db, doc, updateDoc, onSnapshot, handleFirestoreError, OperationType, arrayUnion } from '../firebase';
+import { useAuth } from '../context/AuthContext';
+
+interface IssueDetailProps {
+  issueId: string | null;
+  onClose: () => void;
+}
+
+export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) => {
+  const { user, profile } = useAuth();
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isVoting, setIsVoting] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [isCommenting, setIsCommenting] = useState(false);
+  const [isResolving, setIsResolving] = useState(false);
+
+  useEffect(() => {
+    if (!issueId) return;
+
+    setLoading(true);
+    const unsubscribe = onSnapshot(doc(db, 'issues', issueId), (snapshot) => {
+      if (snapshot.exists()) {
+        setIssue({ id: snapshot.id, ...snapshot.data() } as Issue);
+      } else {
+        onClose();
+      }
+      setLoading(false);
+    }, (error) => {
+      handleFirestoreError(error, OperationType.GET, `issues/${issueId}`);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [issueId, onClose]);
+
+  const handleUpvote = async () => {
+    if (!issue || !user || isVoting) return;
+    setIsVoting(true);
+    try {
+      await updateDoc(doc(db, 'issues', issue.id), {
+        upvotes: (issue.upvotes || 0) + 1
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `issues/${issue.id}`);
+    } finally {
+      setIsVoting(false);
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!issue || !user || !profile || !commentText.trim() || isCommenting) return;
+    setIsCommenting(true);
+    try {
+      const newComment: Comment = {
+        id: Math.random().toString(36).substr(2, 9),
+        author: profile.displayName || 'Anonymous',
+        authorUid: user.uid,
+        text: commentText.trim(),
+        timestamp: new Date().toISOString()
+      };
+
+      await updateDoc(doc(db, 'issues', issue.id), {
+        comments: arrayUnion(newComment)
+      });
+      setCommentText('');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `issues/${issue.id}`);
+    } finally {
+      setIsCommenting(false);
+    }
+  };
+
+  const handleResolve = async () => {
+    if (!issue || !user || profile?.role !== 'warden' || isResolving) return;
+    setIsResolving(true);
+    try {
+      await updateDoc(doc(db, 'issues', issue.id), {
+        status: 'Resolved',
+        resolutionEvidence: `https://picsum.photos/seed/${Math.random()}/800/600`
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `issues/${issue.id}`);
+    } finally {
+      setIsResolving(false);
+    }
+  };
+
+  const handleTakeResponsibility = async () => {
+    if (!issue || !user || profile?.role !== 'warden') return;
+    try {
+      await updateDoc(doc(db, 'issues', issue.id), {
+        status: 'Validated',
+        warden: profile.displayName
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `issues/${issue.id}`);
+    }
+  };
+
+  if (!issueId) return null;
+
+  return (
+    <AnimatePresence>
+      {issueId && (
+        <>
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-ink/20 backdrop-blur-sm z-[60]"
+          />
+          <motion.section 
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            className="fixed inset-y-0 right-0 w-full max-w-md z-[70] bg-white shadow-2xl flex flex-col border-l border-white/40 overflow-hidden"
+          >
+            {loading ? (
+              <div className="flex items-center justify-center h-full">
+                <Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
+              </div>
+            ) : issue ? (
+              <>
+                <div className="relative h-64 w-full bg-surface-highest shrink-0">
+                  {issue.imageUrl ? (
+                    <img src={issue.imageUrl} alt={issue.title} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-ink/5">
+                      <Camera className="w-12 h-12 text-ink/10" />
+                    </div>
+                  )}
+                  <div className="absolute top-4 right-4 flex gap-2">
+                    <button className="bg-white/80 backdrop-blur-md p-2 rounded-full hover:bg-white transition-colors">
+                      <Maximize2 className="w-4 h-4 text-ink" />
+                    </button>
+                    <button 
+                      onClick={onClose}
+                      className="bg-white/80 backdrop-blur-md p-2 rounded-full hover:bg-white transition-colors"
+                    >
+                      <X className="w-4 h-4 text-ink" />
+                    </button>
+                  </div>
+                  <div className="absolute bottom-4 left-4">
+                    <span className={cn(
+                      "px-3 py-1 rounded-full text-[10px] font-bold tracking-widest uppercase shadow-lg flex items-center gap-1.5",
+                      issue.status === 'Hazard' ? "bg-red-500 text-white" : 
+                      issue.status === 'Resolved' ? "bg-emerald-500 text-white" :
+                      "bg-blue-500 text-white"
+                    )}>
+                      {issue.status === 'Hazard' ? <AlertTriangle className="w-3 h-3" /> : 
+                       issue.status === 'Resolved' ? <CheckCircle2 className="w-3 h-3" /> :
+                       <Shield className="w-3 h-3" />}
+                      {issue.status}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-6 space-y-8">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold tracking-widest uppercase text-blue-500">#{issue.id.slice(0, 8)}</span>
+                      <div className="flex items-center gap-1 text-ink-muted bg-surface-highest px-2 py-1 rounded">
+                        <TrendingUp className="w-3 h-3" />
+                        <span className="text-[10px] font-bold">+{issue.upvotes} Consensus</span>
+                      </div>
+                    </div>
+                    <h1 className="text-2xl font-bold tracking-tight text-ink leading-tight">{issue.title}</h1>
+                    <div className="flex items-center gap-2 text-ink-muted/70">
+                      <MapPin className="w-3 h-3" />
+                      <span className="text-xs font-medium">{issue.location.address}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-6">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-surface-highest flex items-center justify-center">
+                        <User className="w-4 h-4 text-ink-muted" />
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-bold text-ink-muted uppercase tracking-tighter">Reported By</p>
+                        <p className="text-xs font-bold text-ink">{issue.author}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-surface-highest flex items-center justify-center">
+                        <Clock className="w-4 h-4 text-ink-muted" />
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-bold text-ink-muted uppercase tracking-tighter">Timestamp</p>
+                        <p className="text-xs font-bold text-ink">{new Date(issue.timestamp).toLocaleString()}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h3 className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50">Issue Description</h3>
+                    <p className="text-ink-muted text-sm leading-relaxed">
+                      {issue.description}
+                    </p>
+                  </div>
+
+                  {issue.status === 'Resolved' && issue.resolutionEvidence && (
+                    <div className="space-y-2">
+                      <h3 className="text-[10px] font-bold uppercase tracking-widest text-emerald-500">Resolution Evidence</h3>
+                      <div className="w-full aspect-video rounded-xl overflow-hidden border-2 border-emerald-100">
+                        <img src={issue.resolutionEvidence} alt="Resolution" className="w-full h-full object-cover" />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="bg-surface-low p-6 rounded-xl space-y-4">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-ink-muted/60 uppercase tracking-widest px-1">
+                      <span>Community Consensus</span>
+                      <span>{80 + (issue.upvotes % 20)}% Confidence</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <button 
+                        onClick={handleUpvote}
+                        disabled={isVoting || issue.status === 'Resolved'}
+                        className="flex-1 flex flex-col items-center gap-1 py-3 px-4 border border-ink/5 rounded-lg hover:border-blue-500 hover:text-blue-500 transition-all group bg-white/50 disabled:opacity-50"
+                      >
+                        <ArrowUp className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                        <span className="text-[9px] font-bold tracking-tight uppercase">Confirm</span>
+                      </button>
+                      <div className="text-xl font-black text-ink w-12 text-center">{issue.upvotes}</div>
+                      <button className="flex-1 flex flex-col items-center gap-1 py-3 px-4 border border-ink/5 rounded-lg hover:border-red-500 hover:text-red-500 transition-all group bg-white/50">
+                        <Flag className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                        <span className="text-[9px] font-bold tracking-tight uppercase">Flag</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Comments Section */}
+                  <div className="space-y-4">
+                    <h3 className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 flex items-center gap-2">
+                      <MessageSquare className="w-3 h-3" />
+                      Discussion ({issue.comments?.length || 0})
+                    </h3>
+                    
+                    <div className="space-y-4">
+                      {issue.comments?.map((comment) => (
+                        <div key={comment.id} className="bg-surface-low p-3 rounded-xl space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-ink">{comment.author}</span>
+                            <span className="text-[8px] text-ink-muted">{new Date(comment.timestamp).toLocaleDateString()}</span>
+                          </div>
+                          <p className="text-xs text-ink-muted leading-relaxed">{comment.text}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="relative">
+                      <input 
+                        type="text"
+                        value={commentText}
+                        onChange={(e) => setCommentText(e.target.value)}
+                        placeholder="Add a comment..."
+                        className="w-full bg-surface-low border-0 rounded-xl py-3 pl-4 pr-12 text-xs focus:ring-2 focus:ring-blue-500/20 transition-all"
+                        onKeyPress={(e) => e.key === 'Enter' && handleAddComment()}
+                      />
+                      <button 
+                        onClick={handleAddComment}
+                        disabled={isCommenting || !commentText.trim()}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-blue-500 hover:bg-blue-50 rounded-lg transition-all disabled:opacity-30"
+                      >
+                        <Send className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 pb-8">
+                    {issue.status === 'Resolved' ? (
+                      <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex items-center gap-3">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                        <p className="text-xs font-bold text-emerald-700 uppercase tracking-tight">Issue Resolved successfully</p>
+                      </div>
+                    ) : issue.warden ? (
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-3 bg-blue-50 p-4 rounded-xl border border-blue-100">
+                          <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
+                            <Shield className="w-5 h-5 text-blue-500" />
+                          </div>
+                          <div>
+                            <p className="text-[10px] font-bold text-ink-muted uppercase tracking-widest">Assigned Warden</p>
+                            <p className="text-sm font-black text-ink">{issue.warden}</p>
+                          </div>
+                        </div>
+                        {profile?.role === 'warden' && (
+                          <button 
+                            onClick={handleResolve}
+                            disabled={isResolving}
+                            className="w-full bg-gradient-to-r from-emerald-600 to-emerald-400 text-white py-4 rounded-xl font-bold text-sm shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
+                          >
+                            {isResolving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                            Mark as Resolved
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      profile?.role === 'warden' && (
+                        <button 
+                          onClick={handleTakeResponsibility}
+                          className="w-full bg-gradient-to-r from-blue-600 to-blue-400 text-white py-4 rounded-xl font-bold text-sm shadow-xl shadow-blue-500/20 flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          Take Responsibility for Fix
+                        </button>
+                      )
+                    )}
+                    <p className="text-center text-[10px] text-ink-muted/40 mt-3 font-medium uppercase tracking-widest">Resolving this earns 50 Civic Points</p>
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </motion.section>
+        </>
+      )}
+    </AnimatePresence>
+  );
+};
