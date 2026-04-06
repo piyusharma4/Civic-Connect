@@ -17,6 +17,7 @@ import {
   limit, 
   Timestamp,
   arrayUnion,
+  arrayRemove,
   getDocFromServer
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -110,5 +111,6 @@ export {
   orderBy, 
   limit, 
   Timestamp,
-  arrayUnion
+  arrayUnion,
+  arrayRemove
 };

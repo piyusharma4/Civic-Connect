@@ -1,8 +1,13 @@
 import React from 'react';
-import { Search, SlidersHorizontal, Bell, ChevronDown, Award, User } from 'lucide-react';
+import { Search, SlidersHorizontal, Bell, ChevronDown, Award, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-export const TopBar: React.FC = () => {
+interface TopBarProps {
+  searchQuery?: string;
+  onSearch?: (query: string) => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({ searchQuery = '', onSearch }) => {
   const { profile } = useAuth();
 
   return (
@@ -10,12 +15,19 @@ export const TopBar: React.FC = () => {
       <div className="flex justify-between items-center w-full">
         <div className="pointer-events-auto flex items-center glass px-4 py-2.5 rounded-xl shadow-sm w-full max-w-md">
           <Search className="w-4 h-4 text-ink-muted opacity-40 mr-3" />
-          <input 
-            type="text" 
-            placeholder="Search Dwarka Sector 10..." 
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearch?.(e.target.value)}
+            placeholder="Search issues..."
             className="bg-transparent border-none focus:ring-0 text-sm w-full placeholder:text-ink-muted/40 text-ink"
           />
-          <button className="ml-3 hover:text-blue-600 transition-colors">
+          {searchQuery && (
+            <button onClick={() => onSearch?.('')} className="ml-2 hover:text-blue-600 transition-colors">
+              <X className="w-4 h-4 text-ink-muted opacity-60" />
+            </button>
+          )}
+          <button className="ml-2 hover:text-blue-600 transition-colors">
             <SlidersHorizontal className="w-4 h-4 text-ink-muted opacity-40" />
           </button>
         </div>

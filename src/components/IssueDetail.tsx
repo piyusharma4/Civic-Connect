@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { X, ThumbsUp, MessageSquare, Share2, MapPin, Clock, User, Shield, CheckCircle2, AlertTriangle, Loader2, Camera, TrendingUp, Maximize2, ArrowUp, Flag, Send } from 'lucide-react';
+import { X, ThumbsUp, MessageSquare, Share2, MapPin, Clock, User, Shield, CheckCircle2, AlertTriangle, Loader2, Camera, TrendingUp, Maximize2, Minimize2, ArrowUp, Flag, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Issue, Comment } from '../types';
 import { cn } from '@/src/lib/utils';
-import { db, doc, updateDoc, onSnapshot, handleFirestoreError, OperationType, arrayUnion } from '../firebase';
+import { db, doc, updateDoc, onSnapshot, handleFirestoreError, OperationType, arrayUnion, arrayRemove } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 
 interface IssueDetailProps {
@@ -19,6 +19,7 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
   const [commentText, setCommentText] = useState('');
   const [isCommenting, setIsCommenting] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(true);
 
   useEffect(() => {
     if (!issueId) return;
@@ -39,13 +40,25 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
     return () => unsubscribe();
   }, [issueId, onClose]);
 
+  const hasUpvoted = issue?.upvotedBy?.includes(user?.uid || '');
+
   const handleUpvote = async () => {
     if (!issue || !user || isVoting) return;
     setIsVoting(true);
     try {
-      await updateDoc(doc(db, 'issues', issue.id), {
-        upvotes: (issue.upvotes || 0) + 1
-      });
+      if (hasUpvoted) {
+        // Remove vote
+        await updateDoc(doc(db, 'issues', issue.id), {
+          upvotes: Math.max((issue.upvotes || 0) - 1, 0),
+          upvotedBy: arrayRemove(user.uid)
+        });
+      } else {
+        // Add vote
+        await updateDoc(doc(db, 'issues', issue.id), {
+          upvotes: (issue.upvotes || 0) + 1,
+          upvotedBy: arrayUnion(user.uid)
+        });
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `issues/${issue.id}`);
     } finally {
@@ -109,27 +122,40 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
     <AnimatePresence>
       {issueId && (
         <>
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.3, ease: 'easeOut' }}
             onClick={onClose}
-            className="fixed inset-0 bg-ink/20 backdrop-blur-sm z-[60]"
+            className="fixed inset-0 bg-ink/30 backdrop-blur-md z-[60]"
           />
-          <motion.section 
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-y-0 right-0 w-full max-w-md z-[70] bg-white shadow-2xl flex flex-col border-l border-white/40 overflow-hidden"
+          <motion.section
+            initial={{ x: '100%', opacity: 0.5 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: '100%', opacity: 0 }}
+            transition={{ type: 'spring', damping: 30, stiffness: 300, mass: 0.8 }}
+            className={cn(
+              "fixed inset-y-0 right-0 w-full z-[70] bg-white shadow-2xl flex flex-col border-l border-white/40 overflow-hidden transition-all duration-300",
+              isMaximized ? "max-w-full" : "max-w-md"
+            )}
           >
             {loading ? (
               <div className="flex items-center justify-center h-full">
                 <Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
               </div>
             ) : issue ? (
-              <>
-                <div className="relative h-64 w-full bg-surface-highest shrink-0">
+              <div className={cn("flex flex-1 overflow-hidden", isMaximized ? "flex-row" : "flex-col")}>
+                {/* Image Section */}
+                <motion.div
+                  initial={{ opacity: 0, scale: 1.02 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.5, ease: 'easeOut', delay: 0.15 }}
+                  className={cn(
+                    "relative bg-surface-highest shrink-0",
+                    isMaximized ? "w-1/2 h-full" : "h-64 w-full"
+                  )}
+                >
                   {issue.imageUrl ? (
                     <img src={issue.imageUrl} alt={issue.title} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                   ) : (
@@ -138,10 +164,14 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                     </div>
                   )}
                   <div className="absolute top-4 right-4 flex gap-2">
-                    <button className="bg-white/80 backdrop-blur-md p-2 rounded-full hover:bg-white transition-colors">
-                      <Maximize2 className="w-4 h-4 text-ink" />
+                    <button
+                      onClick={() => setIsMaximized(!isMaximized)}
+                      className="bg-white/80 backdrop-blur-md p-2 rounded-full hover:bg-white transition-colors"
+                      title={isMaximized ? 'Minimize' : 'Maximize'}
+                    >
+                      {isMaximized ? <Minimize2 className="w-4 h-4 text-ink" /> : <Maximize2 className="w-4 h-4 text-ink" />}
                     </button>
-                    <button 
+                    <button
                       onClick={onClose}
                       className="bg-white/80 backdrop-blur-md p-2 rounded-full hover:bg-white transition-colors"
                     >
@@ -151,19 +181,25 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                   <div className="absolute bottom-4 left-4">
                     <span className={cn(
                       "px-3 py-1 rounded-full text-[10px] font-bold tracking-widest uppercase shadow-lg flex items-center gap-1.5",
-                      issue.status === 'Hazard' ? "bg-red-500 text-white" : 
+                      issue.status === 'Hazard' ? "bg-red-500 text-white" :
                       issue.status === 'Resolved' ? "bg-emerald-500 text-white" :
                       "bg-blue-500 text-white"
                     )}>
-                      {issue.status === 'Hazard' ? <AlertTriangle className="w-3 h-3" /> : 
+                      {issue.status === 'Hazard' ? <AlertTriangle className="w-3 h-3" /> :
                        issue.status === 'Resolved' ? <CheckCircle2 className="w-3 h-3" /> :
                        <Shield className="w-3 h-3" />}
                       {issue.status}
                     </span>
                   </div>
-                </div>
+                </motion.div>
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-8">
+                {/* Content Section */}
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, ease: 'easeOut', delay: 0.25 }}
+                  className={cn("flex-1 overflow-y-auto p-6 space-y-8", isMaximized && "w-1/2")}
+                >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold tracking-widest uppercase text-blue-500">#{issue.id.slice(0, 8)}</span>
@@ -222,15 +258,31 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                       <span>{80 + (issue.upvotes % 20)}% Confidence</span>
                     </div>
                     <div className="flex items-center justify-between gap-4">
-                      <button 
+                      <motion.button
                         onClick={handleUpvote}
                         disabled={isVoting || issue.status === 'Resolved'}
-                        className="flex-1 flex flex-col items-center gap-1 py-3 px-4 border border-ink/5 rounded-lg hover:border-blue-500 hover:text-blue-500 transition-all group bg-white/50 disabled:opacity-50"
+                        whileTap={{ scale: 0.95 }}
+                        className={cn(
+                          "flex-1 flex flex-col items-center gap-1 py-3 px-4 border rounded-lg transition-all duration-200 group",
+                          hasUpvoted
+                            ? "border-blue-500 bg-blue-50 text-blue-600 hover:bg-blue-100"
+                            : "border-ink/5 hover:border-blue-500 hover:text-blue-500 bg-white/50 disabled:opacity-50"
+                        )}
                       >
-                        <ArrowUp className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                        <span className="text-[9px] font-bold tracking-tight uppercase">Confirm</span>
-                      </button>
-                      <div className="text-xl font-black text-ink w-12 text-center">{issue.upvotes}</div>
+                        <motion.div animate={{ y: hasUpvoted ? -2 : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 15 }}>
+                          <ArrowUp className="w-4 h-4" />
+                        </motion.div>
+                        <span className="text-[9px] font-bold tracking-tight uppercase">{hasUpvoted ? 'Voted' : 'Confirm'}</span>
+                      </motion.button>
+                      <motion.div
+                        key={issue.upvotes}
+                        initial={{ scale: 1.3, opacity: 0.5 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+                        className="text-xl font-black text-ink w-12 text-center"
+                      >
+                        {issue.upvotes}
+                      </motion.div>
                       <button className="flex-1 flex flex-col items-center gap-1 py-3 px-4 border border-ink/5 rounded-lg hover:border-red-500 hover:text-red-500 transition-all group bg-white/50">
                         <Flag className="w-4 h-4 group-hover:scale-110 transition-transform" />
                         <span className="text-[9px] font-bold tracking-tight uppercase">Flag</span>
@@ -317,8 +369,8 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                     )}
                     <p className="text-center text-[10px] text-ink-muted/40 mt-3 font-medium uppercase tracking-widest">Resolving this earns 50 Civic Points</p>
                   </div>
-                </div>
-              </>
+                </motion.div>
+              </div>
             ) : null}
           </motion.section>
         </>

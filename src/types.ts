@@ -20,6 +20,7 @@ export interface Issue {
   };
   category: 'Roads' | 'Sanitation' | 'Lighting' | 'Parks';
   upvotes: number;
+  upvotedBy?: string[];
   author: string;
   authorUid: string;
   timestamp: string;
