@@ -8,6 +8,7 @@ import { IssueDetail } from './components/IssueDetail';
 import { ReportIssue } from './components/ReportIssue';
 import { IssueLogs } from './components/IssueLogs';
 import { Analytics } from './components/Analytics';
+import { MyContributions } from './components/MyContributions';
 import { Login } from './components/Login';
 import { Issue } from './types';
 import { useAuth } from './context/AuthContext';
@@ -40,7 +41,7 @@ export default function App() {
   const resolutionRate = totalIssues > 0 ? Math.round((resolvedIssues / totalIssues) * 100) : 0;
   const uniqueAuthors = new Set(allIssues.map((i) => i.authorUid)).size;
 
-  // Handle search: if user searches from TopBar on dashboard/map, switch to issues tab
+  // Handle search: works in-context on issues/analytics/contributions, switches to issues from dashboard/map
   const handleSearch = (query: string) => {
     setSearchQuery(query);
     if (query.trim() && (activeTab === 'dashboard' || activeTab === 'map')) {
@@ -71,9 +72,11 @@ export default function App() {
           {(activeTab === 'map' || activeTab === 'dashboard') ? (
             <MapView onIssueClick={(issue) => setSelectedIssueId(issue.id)} />
           ) : activeTab === 'issues' ? (
-            <IssueLogs onIssueClick={(issue) => setSelectedIssueId(issue.id)} />
+            <IssueLogs onIssueClick={(issue) => setSelectedIssueId(issue.id)} searchQuery={searchQuery} />
           ) : activeTab === 'analytics' ? (
-            <Analytics issues={allIssues} />
+            <Analytics issues={allIssues} searchQuery={searchQuery} />
+          ) : activeTab === 'contributions' ? (
+            <MyContributions onIssueClick={(issue) => setSelectedIssueId(issue.id)} searchQuery={searchQuery} />
           ) : null}
         </div>
 
@@ -84,12 +87,12 @@ export default function App() {
               <motion.div
                 initial={{ y: -20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                className="glass p-4 rounded-2xl shadow-lg pointer-events-auto"
+                className="bg-gradient-to-br from-emerald-500 to-teal-600 p-5 rounded-2xl shadow-lg shadow-emerald-500/20 pointer-events-auto text-white"
               >
-                <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-1">Resolution Rate</h3>
+                <h3 className="text-xs font-medium text-white/70 mb-1">Resolution Rate</h3>
                 <div className="flex items-end gap-2">
-                  <span className="text-3xl font-black text-ink tracking-tighter">{resolutionRate}%</span>
-                  <span className="text-[10px] text-emerald-500 font-bold mb-1.5">{resolvedIssues} resolved</span>
+                  <span className="text-3xl font-bold tracking-tight">{resolutionRate}%</span>
+                  <span className="text-xs text-white/80 font-medium mb-1">{resolvedIssues} resolved</span>
                 </div>
               </motion.div>
 
@@ -97,12 +100,12 @@ export default function App() {
                 initial={{ y: -20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.1 }}
-                className="glass p-4 rounded-2xl shadow-lg pointer-events-auto"
+                className="bg-gradient-to-br from-indigo-500 to-purple-600 p-5 rounded-2xl shadow-lg shadow-indigo-500/20 pointer-events-auto text-white"
               >
-                <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-1">Total Issues</h3>
+                <h3 className="text-xs font-medium text-white/70 mb-1">Total Issues</h3>
                 <div className="flex items-end gap-2">
-                  <span className="text-3xl font-black text-ink tracking-tighter">{totalIssues}</span>
-                  <span className="text-[10px] text-accent-primary font-bold mb-1.5">{activeIssues} active</span>
+                  <span className="text-3xl font-bold tracking-tight">{totalIssues}</span>
+                  <span className="text-xs text-white/80 font-medium mb-1">{activeIssues} active</span>
                 </div>
               </motion.div>
 
@@ -110,12 +113,12 @@ export default function App() {
                 initial={{ y: -20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.2 }}
-                className="glass p-4 rounded-2xl shadow-lg pointer-events-auto hidden md:block"
+                className="bg-gradient-to-br from-violet-500 to-fuchsia-600 p-5 rounded-2xl shadow-lg shadow-violet-500/20 pointer-events-auto text-white hidden md:block"
               >
-                <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-1">Active Citizens</h3>
+                <h3 className="text-xs font-medium text-white/70 mb-1">Active Citizens</h3>
                 <div className="flex items-end gap-2">
-                  <span className="text-3xl font-black text-ink tracking-tighter">{uniqueAuthors}</span>
-                  <span className="text-[10px] text-accent-secondary font-bold mb-1.5">Contributors</span>
+                  <span className="text-3xl font-bold tracking-tight">{uniqueAuthors}</span>
+                  <span className="text-xs text-white/80 font-medium mb-1">Contributors</span>
                 </div>
               </motion.div>
             </div>
@@ -131,12 +134,12 @@ export default function App() {
                 initial={{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.2 }}
-                className="glass p-5 rounded-xl shadow-sm w-48"
+                className="glass-tinted p-5 rounded-2xl shadow-md w-48"
               >
-                <p className="text-[10px] font-bold text-ink-muted/50 uppercase tracking-widest mb-1">Active Issues</p>
+                <p className="text-xs font-medium text-ink-muted/70 mb-1">Active Issues</p>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-black text-ink tracking-tighter">{activeIssues}</span>
-                  <span className="text-[10px] text-emerald-600 font-bold">on map</span>
+                  <span className="text-2xl font-semibold text-ink tracking-tight">{activeIssues}</span>
+                  <span className="text-xs text-emerald-600 font-medium">on map</span>
                 </div>
               </motion.div>
 
@@ -144,12 +147,12 @@ export default function App() {
                 initial={{ y: 20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: 0.3 }}
-                className="glass p-5 rounded-xl shadow-sm w-48 mt-8"
+                className="glass-tinted p-5 rounded-2xl shadow-md w-48 mt-8"
               >
-                <p className="text-[10px] font-bold text-ink-muted/50 uppercase tracking-widest mb-1">Resolved</p>
+                <p className="text-xs font-medium text-ink-muted/70 mb-1">Resolved</p>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-black text-ink tracking-tighter">{resolvedIssues}</span>
-                  <span className="text-[10px] text-accent-primary font-bold">{resolutionRate}% rate</span>
+                  <span className="text-2xl font-semibold text-ink tracking-tight">{resolvedIssues}</span>
+                  <span className="text-xs text-indigo-600 font-medium">{resolutionRate}% rate</span>
                 </div>
               </motion.div>
             </div>
@@ -159,7 +162,7 @@ export default function App() {
           {(activeTab === 'dashboard' || activeTab === 'map') && (
             <button
               onClick={() => setIsReporting(true)}
-              className="pointer-events-auto bg-gradient-to-r from-blue-600 to-blue-400 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-xl shadow-blue-500/20 transition-all duration-300 hover:scale-110 active:scale-90"
+              className="pointer-events-auto bg-gradient-to-r from-indigo-600 to-purple-500 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-xl shadow-indigo-500/30 transition-all duration-300 hover:scale-110 active:scale-90"
             >
               <Plus className="w-8 h-8" />
             </button>

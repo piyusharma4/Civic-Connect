@@ -126,19 +126,23 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeOut' }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
             onClick={onClose}
-            className="fixed inset-0 bg-ink/30 backdrop-blur-md z-[60]"
+            className="fixed inset-0 bg-ink/30 backdrop-blur-sm z-[60]"
           />
           <motion.section
-            initial={{ x: '100%', opacity: 0.5 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: '100%', opacity: 0 }}
-            transition={{ type: 'spring', damping: 30, stiffness: 300, mass: 0.8 }}
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
             className={cn(
-              "fixed inset-y-0 right-0 w-full z-[70] bg-white shadow-2xl flex flex-col border-l border-white/40 overflow-hidden transition-all duration-300",
-              isMaximized ? "max-w-full" : "max-w-md"
+              "fixed inset-y-0 right-0 w-full z-[70] shadow-2xl flex flex-col border-l border-white/40 overflow-hidden",
+              isMaximized ? "max-w-full" : "max-w-md",
+              issue?.status === 'Resolved'
+                ? "bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40"
+                : "bg-white"
             )}
+            style={{ willChange: 'transform' }}
           >
             {loading ? (
               <div className="flex items-center justify-center h-full">
@@ -147,10 +151,7 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
             ) : issue ? (
               <div className={cn("flex flex-1 overflow-hidden", isMaximized ? "flex-row" : "flex-col")}>
                 {/* Image Section */}
-                <motion.div
-                  initial={{ opacity: 0, scale: 1.02 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.5, ease: 'easeOut', delay: 0.15 }}
+                <div
                   className={cn(
                     "relative bg-surface-highest shrink-0",
                     isMaximized ? "w-1/2 h-full" : "h-64 w-full"
@@ -180,10 +181,10 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                   </div>
                   <div className="absolute bottom-4 left-4">
                     <span className={cn(
-                      "px-3 py-1 rounded-full text-[10px] font-bold tracking-widest uppercase shadow-lg flex items-center gap-1.5",
-                      issue.status === 'Hazard' ? "bg-red-500 text-white" :
-                      issue.status === 'Resolved' ? "bg-emerald-500 text-white" :
-                      "bg-blue-500 text-white"
+                      "px-3 py-1 rounded-full text-[10px] font-medium tracking-widest uppercase shadow-lg flex items-center gap-1.5",
+                      issue.status === 'Hazard' ? "bg-gradient-to-r from-red-500 to-rose-600 text-white" :
+                      issue.status === 'Resolved' ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white" :
+                      "bg-gradient-to-r from-indigo-500 to-purple-600 text-white"
                     )}>
                       {issue.status === 'Hazard' ? <AlertTriangle className="w-3 h-3" /> :
                        issue.status === 'Resolved' ? <CheckCircle2 className="w-3 h-3" /> :
@@ -191,24 +192,38 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                       {issue.status}
                     </span>
                   </div>
-                </motion.div>
+                </div>
 
                 {/* Content Section */}
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, ease: 'easeOut', delay: 0.25 }}
+                <div
                   className={cn("flex-1 overflow-y-auto p-6 space-y-8", isMaximized && "w-1/2")}
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold tracking-widest uppercase text-blue-500">#{issue.id.slice(0, 8)}</span>
+                      <span className="text-[10px] font-medium tracking-widest uppercase text-indigo-500">#{issue.id.slice(0, 8)}</span>
                       <div className="flex items-center gap-1 text-ink-muted bg-surface-highest px-2 py-1 rounded">
                         <TrendingUp className="w-3 h-3" />
                         <span className="text-[10px] font-bold">+{issue.upvotes} Consensus</span>
                       </div>
                     </div>
-                    <h1 className="text-2xl font-bold tracking-tight text-ink leading-tight">{issue.title}</h1>
+                    <h1 className={cn(
+                      "text-2xl font-bold tracking-tight leading-tight flex items-center gap-2 flex-wrap",
+                      issue.status === 'Resolved' ? "text-emerald-700" : "text-ink"
+                    )}>
+                      {issue.status === 'Resolved' && (
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500 shadow-md shadow-emerald-500/30 shrink-0">
+                          <CheckCircle2 className="w-4 h-4 text-white" />
+                        </span>
+                      )}
+                      <span className={cn(issue.status === 'Resolved' && "line-through decoration-emerald-400/60 decoration-2")}>
+                        {issue.title}
+                      </span>
+                      {issue.status === 'Resolved' && (
+                        <span className="text-[10px] font-black uppercase tracking-widest bg-emerald-500 text-white px-2 py-0.5 rounded-full">
+                          Resolved
+                        </span>
+                      )}
+                    </h1>
                     <div className="flex items-center gap-2 text-ink-muted/70">
                       <MapPin className="w-3 h-3" />
                       <span className="text-xs font-medium">{issue.location.address}</span>
@@ -265,8 +280,8 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                         className={cn(
                           "flex-1 flex flex-col items-center gap-1 py-3 px-4 border rounded-lg transition-all duration-200 group",
                           hasUpvoted
-                            ? "border-blue-500 bg-blue-50 text-blue-600 hover:bg-blue-100"
-                            : "border-ink/5 hover:border-blue-500 hover:text-blue-500 bg-white/50 disabled:opacity-50"
+                            ? "border-indigo-500 bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
+                            : "border-ink/5 hover:border-indigo-500 hover:text-indigo-500 bg-white/50 disabled:opacity-50"
                         )}
                       >
                         <motion.div animate={{ y: hasUpvoted ? -2 : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 15 }}>
@@ -349,7 +364,7 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                           <button 
                             onClick={handleResolve}
                             disabled={isResolving}
-                            className="w-full bg-gradient-to-r from-emerald-600 to-emerald-400 text-white py-4 rounded-xl font-bold text-sm shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
+                            className="w-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white py-4 rounded-xl font-semibold text-sm shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
                           >
                             {isResolving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                             Mark as Resolved
@@ -358,9 +373,9 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                       </div>
                     ) : (
                       profile?.role === 'warden' && (
-                        <button 
+                        <button
                           onClick={handleTakeResponsibility}
-                          className="w-full bg-gradient-to-r from-blue-600 to-blue-400 text-white py-4 rounded-xl font-bold text-sm shadow-xl shadow-blue-500/20 flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
+                          className="w-full bg-gradient-to-r from-indigo-600 to-purple-500 text-white py-4 rounded-xl font-semibold text-sm shadow-xl shadow-indigo-500/20 flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           Take Responsibility for Fix
@@ -369,7 +384,7 @@ export const IssueDetail: React.FC<IssueDetailProps> = ({ issueId, onClose }) =>
                     )}
                     <p className="text-center text-[10px] text-ink-muted/40 mt-3 font-medium uppercase tracking-widest">Resolving this earns 50 Civic Points</p>
                   </div>
-                </motion.div>
+                </div>
               </div>
             ) : null}
           </motion.section>

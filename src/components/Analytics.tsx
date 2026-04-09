@@ -17,6 +17,7 @@ import { Issue, IssueStatus } from '../types';
 
 interface AnalyticsProps {
   issues: Issue[];
+  searchQuery?: string;
 }
 
 const STATUS_COLORS: Record<IssueStatus, string> = {
@@ -26,7 +27,20 @@ const STATUS_COLORS: Record<IssueStatus, string> = {
   Hazard: 'bg-red-500',
 };
 
-export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
+export const Analytics: React.FC<AnalyticsProps> = ({ issues: rawIssues, searchQuery = '' }) => {
+  const issues = useMemo(() => {
+    if (!searchQuery.trim()) return rawIssues;
+    const q = searchQuery.toLowerCase();
+    return rawIssues.filter(
+      (i) =>
+        i.title.toLowerCase().includes(q) ||
+        i.description.toLowerCase().includes(q) ||
+        i.author.toLowerCase().includes(q) ||
+        i.category.toLowerCase().includes(q) ||
+        i.location.address.toLowerCase().includes(q)
+    );
+  }, [rawIssues, searchQuery]);
+
   const stats = useMemo(() => {
     const total = issues.length;
     const byStatus: Record<string, number> = {};
@@ -87,16 +101,16 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
   const maxCategoryCount = Math.max(...Object.values(stats.byCategory), 1);
 
   return (
-    <div className="h-full overflow-y-auto bg-surface-base">
-      <div className="pt-20 px-6 pb-8 max-w-5xl mx-auto space-y-6">
+    <div className="h-full overflow-y-auto bg-surface-base page-gradient">
+      <div className="pt-20 px-8 pb-10 max-w-5xl mx-auto space-y-8">
         {/* Header */}
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-md shadow-indigo-500/20">
             <BarChart3 className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-ink">Analytics</h1>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">Analytics</h1>
+            <p className="text-xs text-ink-muted/70 mt-0.5">
               Insights from {stats.total} issues
             </p>
           </div>
@@ -105,23 +119,27 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
         {/* Key Metrics */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: 'Total Issues', value: stats.total, icon: Shield, color: 'text-blue-600', bg: 'bg-blue-50' },
-            { label: 'Resolution Rate', value: `${stats.resolutionRate}%`, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-            { label: 'Active Citizens', value: stats.uniqueAuthors, icon: Users, color: 'text-violet-600', bg: 'bg-violet-50' },
-            { label: 'Avg Upvotes', value: stats.avgUpvotes, icon: ThumbsUp, color: 'text-amber-600', bg: 'bg-amber-50' },
+            { label: 'Total Issues', value: stats.total, icon: Shield, gradient: 'from-blue-500 to-indigo-600', shadow: 'shadow-blue-500/20' },
+            { label: 'Resolution Rate', value: `${stats.resolutionRate}%`, icon: CheckCircle2, gradient: 'from-emerald-500 to-teal-600', shadow: 'shadow-emerald-500/20' },
+            { label: 'Active Citizens', value: stats.uniqueAuthors, icon: Users, gradient: 'from-cyan-500 to-blue-600', shadow: 'shadow-cyan-500/20' },
+            { label: 'Avg Upvotes', value: stats.avgUpvotes, icon: ThumbsUp, gradient: 'from-rose-500 to-pink-600', shadow: 'shadow-rose-500/20' },
           ].map((metric, i) => (
             <motion.div
               key={metric.label}
               initial={{ y: 20, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: i * 0.05 }}
-              className="bg-white rounded-xl p-4 border border-ink/5"
+              className={cn(
+                'bg-gradient-to-br text-white rounded-2xl p-5 shadow-lg transition-shadow hover:shadow-xl',
+                metric.gradient,
+                metric.shadow
+              )}
             >
-              <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center mb-3', metric.bg)}>
-                <metric.icon className={cn('w-4 h-4', metric.color)} />
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center mb-4 bg-white/20">
+                <metric.icon className="w-4 h-4 text-white" />
               </div>
-              <p className="text-2xl font-black text-ink tracking-tighter">{metric.value}</p>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mt-1">{metric.label}</p>
+              <p className="text-[26px] leading-none font-semibold tracking-tight">{metric.value}</p>
+              <p className="text-xs text-white/70 mt-2">{metric.label}</p>
             </motion.div>
           ))}
         </div>
@@ -132,9 +150,9 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.2 }}
-            className="bg-white rounded-xl p-5 border border-ink/5"
+            className="card-elevated p-6"
           >
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mb-4">
+            <h3 className="text-sm font-semibold text-ink-muted/80 mb-5">
               Status Breakdown
             </h3>
             <div className="space-y-3">
@@ -143,11 +161,11 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
                 const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
                 return (
                   <div key={status}>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-xs font-bold text-ink">{status}</span>
-                      <span className="text-[10px] font-bold text-ink-muted">{count} ({pct}%)</span>
+                    <div className="flex justify-between items-center mb-1.5">
+                      <span className="text-sm font-medium text-ink">{status}</span>
+                      <span className="text-xs tabular-nums text-ink-muted">{count} · {pct}%</span>
                     </div>
-                    <div className="w-full h-2 bg-surface-low rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-surface-low rounded-full overflow-hidden">
                       <motion.div
                         initial={{ width: 0 }}
                         animate={{ width: `${pct}%` }}
@@ -166,9 +184,9 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.25 }}
-            className="bg-white rounded-xl p-5 border border-ink/5"
+            className="card-elevated p-6"
           >
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mb-4">
+            <h3 className="text-sm font-semibold text-ink-muted/80 mb-5">
               By Category
             </h3>
             <div className="space-y-3">
@@ -176,11 +194,11 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
                 .sort(([, a], [, b]) => b - a)
                 .map(([category, count]) => (
                   <div key={category}>
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="text-xs font-bold text-ink">{category}</span>
-                      <span className="text-[10px] font-bold text-ink-muted">{count}</span>
+                    <div className="flex justify-between items-center mb-1.5">
+                      <span className="text-sm font-medium text-ink">{category}</span>
+                      <span className="text-xs tabular-nums text-ink-muted">{count}</span>
                     </div>
-                    <div className="w-full h-2 bg-surface-low rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-surface-low rounded-full overflow-hidden">
                       <motion.div
                         initial={{ width: 0 }}
                         animate={{ width: `${(count / maxCategoryCount) * 100}%` }}
@@ -198,9 +216,9 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.3 }}
-            className="bg-white rounded-xl p-5 border border-ink/5"
+            className="card-elevated p-6"
           >
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mb-4">
+            <h3 className="text-sm font-semibold text-ink-muted/80 mb-5">
               Top Reporters
             </h3>
             {stats.topReporters.length === 0 ? (
@@ -209,13 +227,13 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
               <div className="space-y-3">
                 {stats.topReporters.map((reporter, i) => (
                   <div key={i} className="flex items-center gap-3">
-                    <div className="w-6 h-6 rounded-full bg-surface-low flex items-center justify-center text-[10px] font-black text-ink-muted">
+                    <div className="w-7 h-7 rounded-full bg-surface-low flex items-center justify-center text-xs font-semibold text-ink-muted">
                       {i + 1}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-ink truncate">{reporter.name}</p>
+                      <p className="text-sm font-medium text-ink truncate">{reporter.name}</p>
                     </div>
-                    <span className="text-[10px] font-bold text-accent-primary">{reporter.count} issues</span>
+                    <span className="text-xs font-medium text-accent-primary tabular-nums">{reporter.count} issues</span>
                   </div>
                 ))}
               </div>
@@ -227,27 +245,26 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.35 }}
-            className="bg-white rounded-xl p-5 border border-ink/5"
+            className="card-elevated p-6"
           >
-            <h3 className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mb-4">
+            <h3 className="text-sm font-semibold text-ink-muted/80 mb-5">
               Most Upvoted Issues
             </h3>
             {stats.mostUpvoted.length === 0 ? (
               <p className="text-xs text-ink-muted/40 italic">No data yet</p>
             ) : (
               <div className="space-y-3">
-                {stats.mostUpvoted.map((issue, i) => (
+                {stats.mostUpvoted.map((issue) => (
                   <div key={issue.id} className="flex items-center gap-3">
                     <div className="flex items-center gap-1 shrink-0">
-                      <ThumbsUp className="w-3 h-3 text-amber-500" />
-                      <span className="text-xs font-black text-ink w-6 text-right">{issue.upvotes}</span>
+                      <ThumbsUp className="w-3.5 h-3.5 text-amber-500" />
+                      <span className="text-sm font-semibold text-ink w-7 text-right tabular-nums">{issue.upvotes}</span>
                     </div>
-                    <p className="text-xs font-medium text-ink truncate flex-1">{issue.title}</p>
+                    <p className="text-sm text-ink truncate flex-1">{issue.title}</p>
                     <span
                       className={cn(
-                        'text-[8px] font-bold px-1.5 py-0.5 rounded-full',
-                        STATUS_COLORS[issue.status],
-                        'text-white'
+                        'text-[10px] font-medium px-2 py-0.5 rounded-full text-white',
+                        STATUS_COLORS[issue.status]
                       )}
                     >
                       {issue.status}
@@ -264,23 +281,23 @@ export const Analytics: React.FC<AnalyticsProps> = ({ issues }) => {
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.4 }}
-          className="bg-white rounded-xl p-5 border border-ink/5"
+          className="card-elevated p-6"
         >
-          <h3 className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mb-4">
+          <h3 className="text-sm font-semibold text-ink-muted/80 mb-5">
             Community Engagement
           </h3>
-          <div className="grid grid-cols-3 gap-6">
-            <div className="text-center">
-              <p className="text-2xl font-black text-ink tracking-tighter">{stats.totalUpvotes}</p>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mt-1">Total Upvotes</p>
+          <div className="grid grid-cols-3 gap-6 divide-x divide-ink/5">
+            <div className="text-center px-2">
+              <p className="text-[28px] leading-none font-semibold text-ink tracking-tight tabular-nums">{stats.totalUpvotes}</p>
+              <p className="text-xs text-ink-muted/70 mt-2">Total Upvotes</p>
             </div>
-            <div className="text-center">
-              <p className="text-2xl font-black text-ink tracking-tighter">{stats.totalComments}</p>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mt-1">Total Comments</p>
+            <div className="text-center px-2">
+              <p className="text-[28px] leading-none font-semibold text-ink tracking-tight tabular-nums">{stats.totalComments}</p>
+              <p className="text-xs text-ink-muted/70 mt-2">Total Comments</p>
             </div>
-            <div className="text-center">
-              <p className="text-2xl font-black text-ink tracking-tighter">{stats.uniqueAuthors}</p>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50 mt-1">Contributors</p>
+            <div className="text-center px-2">
+              <p className="text-[28px] leading-none font-semibold text-ink tracking-tight tabular-nums">{stats.uniqueAuthors}</p>
+              <p className="text-xs text-ink-muted/70 mt-2">Contributors</p>
             </div>
           </div>
         </motion.div>

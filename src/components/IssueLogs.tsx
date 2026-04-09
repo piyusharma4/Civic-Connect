@@ -20,6 +20,7 @@ import { db, collection, onSnapshot, handleFirestoreError, OperationType } from 
 
 interface IssueLogsProps {
   onIssueClick: (issue: Issue) => void;
+  searchQuery?: string;
 }
 
 type SortField = 'timestamp' | 'upvotes' | 'status';
@@ -35,12 +36,15 @@ const STATUS_CONFIG: Record<IssueStatus, { color: string; bg: string; icon: Reac
 const CATEGORIES = ['All', 'Roads', 'Sanitation', 'Lighting', 'Parks'] as const;
 const STATUSES = ['All', 'Reported', 'Validated', 'Resolved', 'Hazard'] as const;
 
-export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick }) => {
+export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick, searchQuery: externalSearch = '' }) => {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterCategory, setFilterCategory] = useState<string>('All');
   const [filterStatus, setFilterStatus] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [localSearch, setLocalSearch] = useState('');
+
+  // Merge: TopBar search takes priority, otherwise use the local filter search
+  const searchQuery = externalSearch || localSearch;
   const [sortField, setSortField] = useState<SortField>('timestamp');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [showFilters, setShowFilters] = useState(false);
@@ -118,17 +122,17 @@ export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick }) => {
   }
 
   return (
-    <div className="h-full flex flex-col bg-surface-base overflow-hidden">
+    <div className="h-full flex flex-col bg-surface-base overflow-hidden page-gradient">
       {/* Header */}
-      <div className="shrink-0 pt-20 px-6 pb-4 bg-surface-base border-b border-ink/5">
+      <div className="shrink-0 pt-20 px-6 pb-4 border-b border-indigo-100/50">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+            <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-md shadow-indigo-500/20">
               <ClipboardList className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-ink">Issue Logs</h1>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-ink-muted/50">
+              <h1 className="text-2xl font-semibold tracking-tight text-ink">Issue Logs</h1>
+              <p className="text-xs text-ink-muted/70 mt-0.5">
                 {filtered.length} of {issues.length} issues
               </p>
             </div>
@@ -136,9 +140,9 @@ export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick }) => {
           <button
             onClick={() => setShowFilters(!showFilters)}
             className={cn(
-              'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all border',
+              'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-all border',
               showFilters
-                ? 'bg-blue-50 text-blue-600 border-blue-200'
+                ? 'bg-indigo-50 text-indigo-600 border-indigo-200'
                 : 'bg-white text-ink-muted border-ink/10 hover:bg-surface-low'
             )}
           >
@@ -178,14 +182,14 @@ export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick }) => {
               exit={{ height: 0, opacity: 0 }}
               className="overflow-hidden"
             >
-              <div className="bg-white rounded-xl p-4 border border-ink/5 space-y-4">
+              <div className="card-elevated rounded-xl p-4 space-y-4">
                 {/* Search within logs */}
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted/40" />
                   <input
                     type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    value={localSearch}
+                    onChange={(e) => setLocalSearch(e.target.value)}
                     placeholder="Search issues by title, description, author..."
                     className="w-full bg-surface-low border-0 rounded-lg py-2.5 pl-10 pr-4 text-xs focus:ring-2 focus:ring-blue-500/20 transition-all"
                   />
@@ -202,9 +206,9 @@ export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick }) => {
                         key={cat}
                         onClick={() => setFilterCategory(cat)}
                         className={cn(
-                          'px-3 py-1.5 rounded-full text-[10px] font-bold border transition-all',
+                          'px-3 py-1.5 rounded-full text-xs font-medium border transition-all',
                           filterCategory === cat
-                            ? 'bg-accent-primary text-white border-accent-primary'
+                            ? 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white border-transparent shadow-sm shadow-indigo-500/20'
                             : 'border-ink/10 text-ink-muted hover:bg-surface-low'
                         )}
                       >
@@ -229,9 +233,9 @@ export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick }) => {
                         key={field}
                         onClick={() => toggleSort(field)}
                         className={cn(
-                          'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold border transition-all',
+                          'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all',
                           sortField === field
-                            ? 'bg-blue-50 text-blue-600 border-blue-200'
+                            ? 'bg-indigo-50 text-indigo-600 border-indigo-200'
                             : 'border-ink/10 text-ink-muted hover:bg-surface-low'
                         )}
                       >
@@ -269,7 +273,7 @@ export const IssueLogs: React.FC<IssueLogsProps> = ({ onIssueClick }) => {
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ delay: index * 0.03 }}
                 onClick={() => onIssueClick(issue)}
-                className="bg-white rounded-xl p-4 border border-ink/5 hover:border-blue-200 hover:shadow-md hover:shadow-blue-500/5 transition-all cursor-pointer group"
+                className="card-elevated p-4 cursor-pointer group transition-all"
               >
                 <div className="flex gap-4">
                   {/* Image thumbnail */}
