@@ -1,229 +1,83 @@
-<div align="center">
-
 # Civic Connect
 
-**Your City, Simplified.**
+**Report it. Track it. See it fixed.** — a civic issue app for Indian cities, piloting in Noida.
 
-A real-time civic issue reporting and tracking platform that empowers citizens to report, track, and resolve local infrastructure problems — together.
+Most complaint apps stop at "complaint registered". Civic Connect is built around the other end:
+**a problem only counts as fixed when someone other than the fixer confirms it on the ground.**
 
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
-[![Mapbox](https://img.shields.io/badge/Mapbox-GL-000000?logo=mapbox&logoColor=white)](https://www.mapbox.com)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+> Status: proof of concept. Sample reports in the app are invented for illustration and are not real
+> complaints or the real performance of any authority or NGO.
 
-</div>
+## The loop
 
----
+1. **Report** — photo, category, pin on the map. Three steps, under a minute. English or Hindi.
+2. **Verify** — neighbours tap "I see this too". Three confirmations mark a report as verified.
+3. **Own** — each category has a responsible department and a target time. Miss the target and the
+   report escalates one level for every further period missed (up to level 3), in public.
+4. **Fix** — the authority, an NGO or a citizen takes it up and posts an "after" photo. The app
+   records how far from the reported spot the photo was taken.
+5. **Confirm** — the fixer cannot close their own work. The reporter, or two other citizens, must
+   answer "Is it really fixed?". "Not fixed" reopens it and costs the sector points.
+6. **Score** — every sector gets a 0–100 score and an A–E grade.
 
-## Overview
+### Sector score
 
-Civic Connect bridges the gap between citizens and local authorities. Citizens can report infrastructure issues (potholes, broken streetlights, sanitation problems, etc.) with precise GPS-verified locations on an interactive map. Wardens validate and resolve issues, while the community engages through upvotes and discussions — creating accountability and transparency in civic governance.
+| Part | Points |
+|------|--------|
+| Share of reports with a confirmed fix | 45 |
+| Share of fixes delivered inside the target time | 25 |
+| How little of the open backlog is overdue | 15 |
+| Citizen participation (confirmations per report) | 15 |
+| Each reopened fix | −3 (max −12) |
 
-## Features
+## Run it
 
-### For Citizens
-- **Report Issues** — Submit reports with title, description, category, and evidence photos
-- **Interactive Map** — Pin the exact issue location by dragging a marker or clicking the map, with GPS verification and service area radius check
-- **Upvote & Discuss** — Upvote issues to signal priority (one vote per user, toggleable) and participate in community discussions
-- **Track Progress** — Follow issues from `Reported` → `Validated` → `Resolved` with real-time status updates
-- **Civic Points** — Earn points for community participation
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
 
-### For Wardens
-- **Take Responsibility** — Claim and validate reported issues
-- **Mark Resolved** — Close issues with resolution evidence
-- **Role-Based Access** — Warden-only actions enforced at UI and Firestore security rule level
+```bash
+npm run build      # type-check + production build into dist/
+npm run preview    # serve the production build
+```
 
-### Analytics & Insights
-- **Live Dashboard** — Resolution rate, total issues, active contributors — all computed from real Firestore data
-- **Analytics Page** — Status breakdown, category distribution, top reporters, most upvoted issues, and community engagement metrics
-- **Issue Logs** — Filterable, sortable, searchable list of all issues with status badges
+No API keys are needed. The map uses OpenStreetMap tiles.
 
-### Map & Location
-- **Color-Coded Markers** — Issues are color-coded by category (Roads = Yellow, Sanitation = Green, Lighting = Purple, Parks = Cyan, Hazard = Red)
-- **Category Legend** — On-map legend for quick reference
-- **Radius Verification** — Ensures reported locations fall within the designated service area (5km radius)
-- **Reverse Geocoding** — Automatically resolves pinned coordinates to a human-readable address
+## Install it on a phone
 
-## Screenshots
+The app is a PWA. Phones only offer "Install" / "Add to Home screen" over **HTTPS**, so deploy
+`dist/` to any static host (Netlify, Vercel, Cloudflare Pages, Firebase Hosting), open the URL in
+Chrome on Android and choose **Install app**. On iPhone: Safari → Share → **Add to Home Screen**.
+The camera and GPS also need HTTPS.
 
-| Login | Dashboard | Issue Logs |
-|-------|-----------|------------|
-| Google Sign-In with glassmorphism UI | Live stats overlay on interactive map | Filterable list with status pills |
+## Demo script (one phone, three roles)
 
-| Report Issue | Issue Detail | Analytics |
-|--------------|-------------|-----------|
-| Map-based location picker with GPS | Full-screen view with comments & voting | Status breakdown, top reporters, engagement |
+1. As **Citizen**: tap **+**, take a photo, pick a category, confirm the pin, submit.
+2. **Me → Demo role → Authority officer** (or NGO partner): open the report, **Take this up**,
+   then **Post fix photo**.
+3. Switch back to **Citizen**: Home shows "Was this really fixed?" — open it, drag the
+   before/after slider, tap **Yes, fixed**. The sector score moves.
 
-## Tech Stack
+## What is real and what is not yet
 
-| Layer | Technology |
-|-------|-----------|
-| **Frontend** | React 19, TypeScript 5.8, Vite 6 |
-| **Styling** | Tailwind CSS 4, Glassmorphism design system |
-| **Animations** | Motion (Framer Motion) |
-| **Icons** | Lucide React |
-| **Maps** | Mapbox GL JS (markers, geocoding, radius visualization) |
-| **Auth** | Firebase Authentication (Google Sign-In) |
-| **Database** | Cloud Firestore (real-time listeners) |
-| **AI** | Google Gemini API (optional) |
+| Works now | Not built yet |
+|-----------|---------------|
+| Full report → fix → confirm → score loop | Accounts and phone-number login (OTP) |
+| Camera capture, compression, before/after | A shared backend — data lives on the device |
+| GPS distance check on proof photos | Push / WhatsApp notifications |
+| Duplicate detection within 60 m | Real sector boundaries (nearest centre is used) |
+| SLA clock and escalation levels | Any real hand-off to an authority system |
+| Hindi + English, installable, offline shell | Moderation and abuse controls |
 
-## Project Structure
+## Structure
 
 ```
 src/
-├── components/
-│   ├── Analytics.tsx        # Analytics dashboard with charts and metrics
-│   ├── IssueDetail.tsx      # Full-screen issue viewer with comments/voting
-│   ├── IssueLogs.tsx        # Filterable, sortable issue list
-│   ├── Login.tsx            # Google Sign-In page
-│   ├── MapView.tsx          # Mapbox map with color-coded markers & legend
-│   ├── ReportIssue.tsx      # Issue form with map-based location picker
-│   ├── Sidebar.tsx          # Navigation sidebar
-│   └── TopBar.tsx           # Search bar and user info
-├── context/
-│   └── AuthContext.tsx       # Firebase auth state & user profile management
-├── lib/
-│   └── utils.ts             # Tailwind class merge utility
-├── App.tsx                   # Root component with routing and layout
-├── firebase.ts               # Firebase SDK initialization & helpers
-├── types.ts                  # TypeScript interfaces
-├── index.css                 # Global styles, theme variables, animations
-└── main.tsx                  # React entry point
+  lib/      types, Noida sectors + categories + SLA, scoring, store (IndexedDB), i18n, sample data
+  screens/  Onboarding, Home, MapScreen, Report, IssueDetail, Scores, Me
+  ui/       shared components
 ```
 
-## Getting Started
-
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- A [Mapbox](https://www.mapbox.com/) account (free tier works)
-- A [Firebase](https://firebase.google.com/) project with Authentication and Firestore enabled
-
-### Installation
-
-1. **Clone the repository**
-
-   ```bash
-   git clone https://github.com/piyusharma4/Civic-Connect.git
-   cd Civic-Connect
-   ```
-
-2. **Install dependencies**
-
-   ```bash
-   npm install
-   ```
-
-3. **Configure environment variables**
-
-   Create a `.env` file in the root directory:
-
-   ```env
-   MAPBOX_ACCESS_TOKEN="your_mapbox_token_here"
-   GEMINI_API_KEY=""  # Optional, for AI features
-   ```
-
-4. **Configure Firebase**
-
-   The Firebase config is in `firebase-applet-config.json`. Update it with your own Firebase project credentials if needed.
-
-   Make sure to add `localhost` to your Firebase **Authorized Domains** under Authentication → Settings.
-
-5. **Deploy Firestore security rules**
-
-   ```bash
-   firebase deploy --only firestore:rules
-   ```
-
-6. **Start the development server**
-
-   ```bash
-   npm run dev
-   ```
-
-   The app will be available at `http://localhost:3000`.
-
-### Available Scripts
-
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start development server |
-| `npm run build` | Build for production |
-| `npm run preview` | Preview production build |
-| `npm run lint` | TypeScript type checking |
-| `npm run clean` | Remove build artifacts |
-
-## Firestore Data Model
-
-### `/users/{userId}`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `uid` | string | Firebase Auth UID |
-| `displayName` | string | User's display name |
-| `email` | string | User's email |
-| `photoURL` | string | Profile photo URL |
-| `role` | string | `citizen` \| `warden` \| `admin` |
-| `civicPoints` | number | Accumulated civic points |
-
-### `/issues/{issueId}`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `title` | string | Issue title |
-| `description` | string | Detailed description |
-| `status` | string | `Reported` \| `Validated` \| `Resolved` \| `Hazard` |
-| `category` | string | `Roads` \| `Sanitation` \| `Lighting` \| `Parks` |
-| `location` | object | `{ lat, lng, address }` |
-| `upvotes` | number | Vote count |
-| `upvotedBy` | string[] | UIDs of users who upvoted |
-| `author` | string | Reporter's display name |
-| `authorUid` | string | Reporter's UID |
-| `timestamp` | string | ISO 8601 timestamp |
-| `imageUrl` | string | Evidence photo URL |
-| `comments` | array | `[{ id, author, authorUid, text, timestamp }]` |
-| `warden` | string | Assigned warden's name |
-| `resolutionEvidence` | string | Resolution photo URL |
-
-## Security
-
-Firestore security rules enforce:
-- Users can only read/write their own profile
-- Any authenticated user can create issues
-- Any authenticated user can upvote or comment
-- Only wardens can update issue status
-- Only admins can delete issues
-- Field-level validation for all writes
-
-## Roadmap
-
-- [ ] Real image upload via Firebase Storage
-- [ ] User profile page with activity history and points breakdown
-- [ ] In-app notification system (upvotes, status changes, comments)
-- [ ] Settings page (notification preferences, theme)
-- [ ] Admin dashboard for user management and moderation
-- [ ] Civic points leaderboard
-- [ ] PWA support for mobile usage
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## License
-
-This project is open source and available under the [MIT License](LICENSE).
-
----
-
-<div align="center">
-
-**Built with purpose for smarter cities.**
-
-</div>
+`firestore.rules` and `firebase-applet-config.json` are left from the earlier version for when the
+shared backend is added; the current build does not use them.

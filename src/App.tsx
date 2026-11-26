@@ -1,185 +1,122 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Loader2 } from 'lucide-react';
-import { motion } from 'motion/react';
-import { Sidebar } from './components/Sidebar';
-import { TopBar } from './components/TopBar';
-import { MapView } from './components/MapView';
-import { IssueDetail } from './components/IssueDetail';
-import { ReportIssue } from './components/ReportIssue';
-import { IssueLogs } from './components/IssueLogs';
-import { Analytics } from './components/Analytics';
-import { MyContributions } from './components/MyContributions';
-import { Login } from './components/Login';
-import { Issue } from './types';
-import { useAuth } from './context/AuthContext';
-import { db, collection, onSnapshot } from './firebase';
+import React, { useState } from 'react';
+import { Camera, CheckCircle2, Eye, Home as HomeIcon, Loader2, Map as MapIcon, Plus, Trophy, User } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useT, type Key } from './lib/i18n';
+import { useStore } from './lib/store';
+import { cn } from './lib/utils';
+import { Home } from './screens/Home';
+import { IssueDetail } from './screens/IssueDetail';
+import { MapScreen } from './screens/MapScreen';
+import { Me } from './screens/Me';
+import { Onboarding } from './screens/Onboarding';
+import { Report } from './screens/Report';
+import { Scores } from './screens/Scores';
+import { Logo } from './ui/bits';
+
+type Tab = 'home' | 'map' | 'scores' | 'me';
+
+const TABS: { id: Tab; key: Key; icon: React.ElementType }[] = [
+  { id: 'home', key: 'nav_home', icon: HomeIcon },
+  { id: 'map', key: 'nav_map', icon: MapIcon },
+  { id: 'scores', key: 'nav_scores', icon: Trophy },
+  { id: 'me', key: 'nav_me', icon: User },
+];
 
 export default function App() {
-  const { user, loading, isAuthReady } = useAuth();
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
-  const [isReporting, setIsReporting] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [allIssues, setAllIssues] = useState<Issue[]>([]);
+  const { ready, state } = useStore();
+  const { t } = useT();
+  const [tab, setTab] = useState<Tab>('home');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
 
-  // Real-time issue stats from Firestore
-  useEffect(() => {
-    if (!user) return;
-    const unsubscribe = onSnapshot(collection(db, 'issues'), (snapshot) => {
-      const issues: Issue[] = [];
-      snapshot.forEach((doc) => {
-        issues.push({ id: doc.id, ...doc.data() } as Issue);
-      });
-      setAllIssues(issues);
-    });
-    return () => unsubscribe();
-  }, [user]);
-
-  const totalIssues = allIssues.length;
-  const activeIssues = allIssues.filter((i) => i.status !== 'Resolved').length;
-  const resolvedIssues = allIssues.filter((i) => i.status === 'Resolved').length;
-  const resolutionRate = totalIssues > 0 ? Math.round((resolvedIssues / totalIssues) * 100) : 0;
-  const uniqueAuthors = new Set(allIssues.map((i) => i.authorUid)).size;
-
-  // Handle search: works in-context on issues/analytics/contributions, switches to issues from dashboard/map
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    if (query.trim() && (activeTab === 'dashboard' || activeTab === 'map')) {
-      setActiveTab('issues');
-    }
+  const openIssue = (id: string) => {
+    setReporting(false);
+    setOpenId(id);
   };
 
-  if (loading || !isAuthReady) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-surface-base">
-        <Loader2 className="w-10 h-10 text-accent-primary animate-spin" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <Login />;
-  }
-
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-surface-base">
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-
-      <main className="flex-1 md:ml-64 relative h-full w-full overflow-hidden">
-        <TopBar searchQuery={searchQuery} onSearch={handleSearch} />
-
-        <div className="absolute inset-0 z-0">
-          {(activeTab === 'map' || activeTab === 'dashboard') ? (
-            <MapView onIssueClick={(issue) => setSelectedIssueId(issue.id)} />
-          ) : activeTab === 'issues' ? (
-            <IssueLogs onIssueClick={(issue) => setSelectedIssueId(issue.id)} searchQuery={searchQuery} />
-          ) : activeTab === 'analytics' ? (
-            <Analytics issues={allIssues} searchQuery={searchQuery} />
-          ) : activeTab === 'contributions' ? (
-            <MyContributions onIssueClick={(issue) => setSelectedIssueId(issue.id)} searchQuery={searchQuery} />
-          ) : null}
+    <div className="flex h-full justify-center lg:items-center lg:gap-16 lg:p-8">
+      {/* Shown beside the phone frame on a laptop or projector. */}
+      <aside className="hidden w-[400px] lg:block">
+        <div className="flex items-center gap-3">
+          <Logo size={44} />
+          <span className="text-2xl font-extrabold tracking-tight">Civic Connect</span>
         </div>
+        <h1 className="mt-8 text-[40px] font-extrabold leading-[1.1] tracking-tight">{t('tagline')}</h1>
+        <ul className="mt-8 space-y-5">
+          {[
+            { icon: Camera, h: t('nav_report'), s: t('ob_sub') },
+            { icon: Eye, h: t('q_fixed'), s: t('sc_note') },
+            { icon: CheckCircle2, h: t('sc_title'), s: t('sc_sub') },
+          ].map((x) => (
+            <li key={x.h} className="flex gap-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
+                <x.icon className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-bold">{x.h}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-muted">{x.s}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-10 text-xs text-faint">Noida pilot · proof of concept · {t('sample_data').toLowerCase()}</p>
+      </aside>
 
-        {/* Dashboard Overlays */}
-        {activeTab === 'dashboard' && (
-          <div className="absolute top-24 left-6 right-6 z-10 pointer-events-none">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl">
-              <motion.div
-                initial={{ y: -20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                className="bg-gradient-to-br from-emerald-500 to-teal-600 p-5 rounded-2xl shadow-lg shadow-emerald-500/20 pointer-events-auto text-white"
-              >
-                <h3 className="text-xs font-medium text-white/70 mb-1">Resolution Rate</h3>
-                <div className="flex items-end gap-2">
-                  <span className="text-3xl font-bold tracking-tight">{resolutionRate}%</span>
-                  <span className="text-xs text-white/80 font-medium mb-1">{resolvedIssues} resolved</span>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ y: -20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.1 }}
-                className="bg-gradient-to-br from-indigo-500 to-purple-600 p-5 rounded-2xl shadow-lg shadow-indigo-500/20 pointer-events-auto text-white"
-              >
-                <h3 className="text-xs font-medium text-white/70 mb-1">Total Issues</h3>
-                <div className="flex items-end gap-2">
-                  <span className="text-3xl font-bold tracking-tight">{totalIssues}</span>
-                  <span className="text-xs text-white/80 font-medium mb-1">{activeIssues} active</span>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ y: -20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.2 }}
-                className="bg-gradient-to-br from-violet-500 to-fuchsia-600 p-5 rounded-2xl shadow-lg shadow-violet-500/20 pointer-events-auto text-white hidden md:block"
-              >
-                <h3 className="text-xs font-medium text-white/70 mb-1">Active Citizens</h3>
-                <div className="flex items-end gap-2">
-                  <span className="text-3xl font-bold tracking-tight">{uniqueAuthors}</span>
-                  <span className="text-xs text-white/80 font-medium mb-1">Contributors</span>
-                </div>
-              </motion.div>
-            </div>
+      <div className="relative flex h-full w-full flex-col overflow-clip bg-paper lg:h-[min(880px,100%)] lg:w-[412px] lg:rounded-[2.4rem] lg:border-[10px] lg:border-ink lg:shadow-2xl">
+        {!ready ? (
+          <div className="flex flex-1 items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
           </div>
+        ) : !state.onboarded ? (
+          <Onboarding />
+        ) : (
+          <>
+            <main className={cn('min-h-0 flex-1', tab === 'map' ? 'overflow-hidden' : 'overflow-y-auto')}>
+              {tab === 'home' && <Home key={state.user.role} onOpen={openIssue} onScores={() => setTab('scores')} />}
+              {tab === 'map' && <MapScreen onOpen={openIssue} />}
+              {tab === 'scores' && <Scores />}
+              {tab === 'me' && <Me onOpen={openIssue} />}
+            </main>
+
+            <nav className="safe-bottom relative z-20 grid shrink-0 grid-cols-5 border-t border-line bg-card pt-1.5">
+              {TABS.slice(0, 2).map((x) => (
+                <NavButton key={x.id} active={tab === x.id} label={t(x.key)} icon={x.icon} onClick={() => setTab(x.id)} />
+              ))}
+              <div className="flex justify-center">
+                <button
+                  onClick={() => setReporting(true)}
+                  aria-label={t('rp_title')}
+                  className="-mt-6 flex h-[60px] w-[60px] flex-col items-center justify-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/35 ring-4 ring-card transition active:scale-95"
+                >
+                  <Plus className="h-7 w-7" strokeWidth={2.5} />
+                </button>
+              </div>
+              {TABS.slice(2).map((x) => (
+                <NavButton key={x.id} active={tab === x.id} label={t(x.key)} icon={x.icon} onClick={() => setTab(x.id)} />
+              ))}
+            </nav>
+
+            <AnimatePresence>
+              {openId && <IssueDetail key={`issue-${openId}`} id={openId} onClose={() => setOpenId(null)} />}
+              {reporting && <Report key="report" onClose={() => setReporting(false)} onOpen={openIssue} />}
+            </AnimatePresence>
+          </>
         )}
-
-        {/* Bottom Actions Overlay */}
-        <div className="absolute bottom-10 left-6 right-10 z-50 flex justify-between items-end pointer-events-none">
-          {/* Stats Cards (Map View Only) */}
-          {activeTab === 'map' && (
-            <div className="pointer-events-auto hidden lg:grid grid-cols-2 gap-4">
-              <motion.div
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.2 }}
-                className="glass-tinted p-5 rounded-2xl shadow-md w-48"
-              >
-                <p className="text-xs font-medium text-ink-muted/70 mb-1">Active Issues</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-semibold text-ink tracking-tight">{activeIssues}</span>
-                  <span className="text-xs text-emerald-600 font-medium">on map</span>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.3 }}
-                className="glass-tinted p-5 rounded-2xl shadow-md w-48 mt-8"
-              >
-                <p className="text-xs font-medium text-ink-muted/70 mb-1">Resolved</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-semibold text-ink tracking-tight">{resolvedIssues}</span>
-                  <span className="text-xs text-indigo-600 font-medium">{resolutionRate}% rate</span>
-                </div>
-              </motion.div>
-            </div>
-          )}
-
-          {/* Floating Action Button */}
-          {(activeTab === 'dashboard' || activeTab === 'map') && (
-            <button
-              onClick={() => setIsReporting(true)}
-              className="pointer-events-auto bg-gradient-to-r from-indigo-600 to-purple-500 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-xl shadow-indigo-500/30 transition-all duration-300 hover:scale-110 active:scale-90"
-            >
-              <Plus className="w-8 h-8" />
-            </button>
-          )}
-        </div>
-
-        {/* Overlays */}
-        <IssueDetail
-          issueId={selectedIssueId}
-          onClose={() => setSelectedIssueId(null)}
-        />
-
-        <ReportIssue
-          isOpen={isReporting}
-          onClose={() => setIsReporting(false)}
-        />
-      </main>
+      </div>
     </div>
   );
 }
+
+const NavButton: React.FC<{ active: boolean; label: string; icon: React.ElementType; onClick: () => void }> = ({
+  active, label, icon: Icon, onClick,
+}) => (
+  <button
+    onClick={onClick}
+    aria-current={active ? 'page' : undefined}
+    className={cn('flex h-12 flex-col items-center justify-center gap-0.5', active ? 'text-brand-700' : 'text-faint')}
+  >
+    <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.4 : 1.9} />
+    <span className={cn('text-[11px]', active ? 'font-bold' : 'font-medium')}>{label}</span>
+  </button>
+);

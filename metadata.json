@@ -1,7 +1,0 @@
-{
-  "name": "Civic Connect",
-  "description": "City Hub: A modern civic engagement platform for reporting and resolving local issues with ease.",
-  "requestFramePermissions": [
-    "geolocation"
-  ]
-}
