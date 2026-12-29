@@ -3,17 +3,19 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
+    // The Android app carries its own files, so it needs no service worker.
+    mode !== 'app' && VitePWA({
+      injectRegister: false,
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
-        name: 'Civic Connect — Noida',
+        name: 'Civic Connect',
         short_name: 'Civic Connect',
-        description: 'Report local problems, track who fixes them, and confirm the fix. Built for Noida.',
+        description: 'Send local complaints to the right office, chase them, and confirm the fix. Built for Noida.',
         lang: 'en-IN',
         theme_color: '#0E7C66',
         background_color: '#F6F7F4',
@@ -48,4 +50,4 @@ export default defineConfig({
       },
     }),
   ],
-});
+}));

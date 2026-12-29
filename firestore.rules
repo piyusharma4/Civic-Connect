@@ -1,168 +1,189 @@
 rules_version = '2';
+// Civic Connect: shared reports with anonymous sign-in.
+// Each update rule mirrors one action in src/lib/actions.ts. Anything else is refused.
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: /issues/{issueId}
-    // Fields:
-    //   - title: string (required, 1-100 chars)
-    //   - description: string (required, 1-1000 chars)
-    //   - status: string (required, ['Reported', 'Validated', 'Resolved', 'Hazard'])
-    //   - location: map (required)
-    //     - lat: number (required)
-    //     - lng: number (required)
-    //     - address: string (required, 1-200 chars)
-    //   - category: string (required, ['Roads', 'Sanitation', 'Lighting', 'Parks'])
-    //   - upvotes: integer (required, >= 0)
-    //   - author: string (required, 1-50 chars)
-    //   - authorUid: string (required, matches auth.uid)
-    //   - timestamp: string (required, ISO 8601 format)
-    //   - imageUrl: string (optional, URL format)
-    //   - warden: string (optional, UID)
-    //   - comments: list (optional, list of comment maps)
-    //   - resolutionEvidence: string (optional, URL format)
-    //
-    // Collection: /users/{userId}
-    // Fields:
-    //   - uid: string (required, matches userId)
-    //   - displayName: string (required, 1-50 chars)
-    //   - email: string (required, email format)
-    //   - photoURL: string (optional, URL format)
-    //   - role: string (required, ['citizen', 'warden', 'admin'])
-    //   - civicPoints: integer (required, >= 0)
-    //
-    // ===============================================================
 
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
-    
-    function isAuthenticated() {
-      return request.auth != null;
+    function signedIn() { return request.auth != null; }
+
+    match /reports/{reportId} {
+      function after() { return request.resource.data; }
+      function before() { return resource.data; }
+      function me() { return request.auth.uid; }
+      function changed() { return after().diff(before()).affectedKeys(); }
+
+      function fields() {
+        return ['category', 'title', 'note', 'landmark', 'lat', 'lng', 'sectorId', 'createdAt', 'reporterId',
+                'reporterName', 'seenBy', 'status', 'hasPhoto', 'fix', 'resolvedAt', 'reopenCount', 'timeline',
+                'filings', 'flags'];
+      }
+
+      function validNewReport(d) {
+        return d.keys().hasOnly(fields()) && d.keys().hasAll(fields())
+          && d.category in ['road', 'garbage', 'light', 'water', 'drain', 'park', 'power', 'other']
+          && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+          && d.note is string && d.note.size() <= 500
+          && d.landmark is string && d.landmark.size() <= 60
+          && d.lat is number && d.lat >= 28.4 && d.lat <= 28.66
+          && d.lng is number && d.lng >= 77.28 && d.lng <= 77.52
+          && d.sectorId is string && d.sectorId.matches('^[0-9]{1,3}$')
+          && d.createdAt is number && d.createdAt <= request.time.toMillis() + 600000
+          && d.reporterName is string && d.reporterName.size() >= 1 && d.reporterName.size() <= 40
+          && d.hasPhoto is bool
+          && d.status == 'open' && d.fix == null && d.resolvedAt == null
+          && d.reopenCount is int && d.reopenCount >= 0
+          && d.seenBy == [] && d.flags == []
+          && d.timeline is list && d.timeline.size() >= 1 && d.timeline.size() <= 150
+          && d.filings is list && d.filings.size() <= 40;
+      }
+
+      // Exactly one new timeline entry, written under the caller's own id.
+      function oneEvent() {
+        let n = before().timeline.size();
+        return after().timeline.size() == n + 1
+          && n < 150
+          && after().timeline[0:n] == before().timeline
+          && after().timeline[n].by == me()
+          && after().timeline[n].name is string && after().timeline[n].name.size() <= 40
+          && after().timeline[n].text is string && after().timeline[n].text.size() <= 200;
+      }
+      function eventOrFull() {
+        return oneEvent() || (after().timeline == before().timeline && before().timeline.size() >= 150);
+      }
+
+      function seeToo() {
+        return changed().hasOnly(['seenBy', 'timeline'])
+          && me() != before().reporterId
+          && (me() in before().seenBy
+            ? (after().seenBy == before().seenBy.removeAll([me()]) && after().timeline == before().timeline)
+            : (after().seenBy == before().seenBy.concat([me()]) && eventOrFull()));
+      }
+
+      function comment() {
+        return changed().hasOnly(['timeline']) && oneEvent() && after().timeline[before().timeline.size()].type == 'comment';
+      }
+
+      function addFiling() {
+        let n = before().filings.size();
+        let f = after().filings[n];
+        return changed().hasOnly(['filings', 'timeline'])
+          && before().status != 'resolved'
+          && n < 40
+          && after().filings.size() == n + 1
+          && (n == 0 || after().filings[0:n] == before().filings)
+          && f.by == me()
+          && f.channel in ['noida_wa', 'streetlight', 'power', 'jansunwai']
+          && f.kind in ['file', 'reminder', 'escalation']
+          && f.ref is string && f.ref.size() <= 40
+          && eventOrFull();
+      }
+
+      function postFix() {
+        let f = after().fix;
+        return changed().hasOnly(['status', 'fix', 'timeline'])
+          && before().status == 'open'
+          && f.keys().hasOnly(['byId', 'byName', 'note', 'at', 'distanceM', 'hasPhoto', 'confirms', 'rejects'])
+          && f.byId == me()
+          && f.byName is string && f.byName.size() <= 40
+          && f.note is string && f.note.size() <= 140
+          && f.confirms == [] && f.rejects == []
+          && eventOrFull();
+      }
+
+      // A person may answer once, and never about their own fix.
+      function canVote() {
+        let f = before().fix;
+        return before().status == 'fix_submitted'
+          && f.byId != me()
+          && !(me() in f.confirms)
+          && !(me() in f.rejects);
+      }
+
+      // A vote that does not yet settle anything: only the caller's id is added to one list.
+      function vote() {
+        let d = after().fix.diff(before().fix).affectedKeys();
+        return changed().hasOnly(['fix']) && canVote()
+          && (d.hasOnly(['confirms'])
+            ? after().fix.confirms == before().fix.confirms.concat([me()])
+            : (d.hasOnly(['rejects']) && after().fix.rejects == before().fix.rejects.concat([me()])));
+      }
+
+      // Closing needs the reporter, or a second independent confirmation.
+      function close() {
+        return changed().hasOnly(['fix', 'status', 'resolvedAt', 'timeline']) && canVote()
+          && after().fix.diff(before().fix).affectedKeys().hasOnly(['confirms'])
+          && after().fix.confirms == before().fix.confirms.concat([me()])
+          && (me() == before().reporterId || before().fix.confirms.size() >= 1)
+          && after().resolvedAt is number
+          && eventOrFull();
+      }
+
+      // Sending a fix back needs the reporter, or a second independent rejection.
+      function sendBack() {
+        return changed().hasOnly(['status', 'fix', 'reopenCount', 'timeline']) && canVote()
+          && after().fix == null
+          && (me() == before().reporterId || before().fix.rejects.size() >= 1)
+          && after().reopenCount == before().reopenCount + 1
+          && eventOrFull();
+      }
+
+      function reopen() {
+        return changed().hasOnly(['status', 'fix', 'resolvedAt', 'reopenCount', 'timeline'])
+          && after().fix == null && after().resolvedAt == null
+          && after().reopenCount == before().reopenCount + 1
+          && eventOrFull();
+      }
+
+      function flag() {
+        return changed().hasOnly(['flags'])
+          && me() != before().reporterId
+          && !(me() in before().flags)
+          && after().flags == before().flags.concat([me()]);
+      }
+
+      // Pick the one rule that fits what changed, so each request stays cheap to check.
+      function allowedChange() {
+        let c = changed();
+        return 'status' in c
+          ? (after().status == 'fix_submitted' ? postFix()
+            : after().status == 'resolved' ? close()
+            : after().status == 'open' && before().status == 'resolved' ? reopen()
+            : after().status == 'open' && before().status == 'fix_submitted' && sendBack())
+          : 'fix' in c ? vote()
+          : 'filings' in c ? addFiling()
+          : 'seenBy' in c ? seeToo()
+          : 'flags' in c ? flag()
+          : comment();
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn() && after().reporterId == me() && validNewReport(after());
+      allow update: if signedIn() && allowedChange();
+      allow delete: if signedIn() && before().reporterId == me();
     }
 
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+    // One small JPEG per document: "<reportId>_before" or "<reportId>_after".
+    match /photos/{photoId} {
+      function report(id) { return getAfter(/databases/$(database)/documents/reports/$(id)).data; }
+
+      function validPhoto() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['ownerId', 'reportId', 'data'])
+          && d.ownerId == request.auth.uid
+          && d.data is string && d.data.size() <= 390000
+          && d.data[0:23] == 'data:image/jpeg;base64,'
+          && ((photoId == d.reportId + '_before' && report(d.reportId).reporterId == request.auth.uid)
+            || (photoId == d.reportId + '_after' && report(d.reportId).fix != null
+                && report(d.reportId).fix.byId == request.auth.uid));
+      }
+
+      allow read: if signedIn();
+      allow create, update: if signedIn() && validPhoto();
+      allow delete: if signedIn()
+        && (resource.data.ownerId == request.auth.uid || report(resource.data.reportId).reporterId == request.auth.uid);
     }
 
-    function isAdmin() {
-      return isAuthenticated() &&
-        (
-          (request.auth.token.email == "justpiyushsharma@gmail.com" && request.auth.token.email_verified == true) ||
-          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
-        );
-    }
-
-    function isWarden() {
-      return isAuthenticated() && 
-             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'warden';
-    }
-
-    function isValidEmail(email) {
-      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
-    }
-
-    function isValidUrl(url) {
-      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
-    }
-
-    function isValidDateString(dateStr) {
-      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
-    }
-
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
-    }
-
-    function hasRequiredFields(fields) {
-      return request.resource.data.keys().hasAll(fields);
-    }
-
-    // ===============================================================
-    // Domain Validators
-    // ===============================================================
-
-    function isValidIssue(data) {
-      return hasRequiredFields(['title', 'description', 'status', 'location', 'category', 'upvotes', 'author', 'authorUid', 'timestamp']) &&
-             hasOnlyAllowedFields(['title', 'description', 'status', 'location', 'category', 'upvotes', 'author', 'authorUid', 'timestamp', 'imageUrl', 'warden', 'comments', 'resolutionEvidence']) &&
-             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
-             data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
-             data.status in ['Reported', 'Validated', 'Resolved', 'Hazard'] &&
-             data.category in ['Roads', 'Sanitation', 'Lighting', 'Parks'] &&
-             data.upvotes is int && data.upvotes >= 0 &&
-             data.author is string && data.author.size() >= 1 && data.author.size() <= 50 &&
-             (request.method == 'create' ? data.authorUid == request.auth.uid : data.authorUid == resource.data.authorUid) &&
-             isValidDateString(data.timestamp) &&
-             (data.location.lat is number && data.location.lng is number && data.location.address is string && data.location.address.size() <= 200) &&
-             (!('imageUrl' in data) || isValidUrl(data.imageUrl)) &&
-             (!('warden' in data) || data.warden is string) &&
-             (!('comments' in data) || data.comments is list) &&
-             (!('resolutionEvidence' in data) || isValidUrl(data.resolutionEvidence));
-    }
-
-    function isValidUser(data) {
-      return hasRequiredFields(['uid', 'displayName', 'email', 'role', 'civicPoints']) &&
-             hasOnlyAllowedFields(['uid', 'displayName', 'email', 'photoURL', 'role', 'civicPoints']) &&
-             data.uid == request.auth.uid &&
-             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
-             isValidEmail(data.email) &&
-             data.role in ['citizen', 'warden', 'admin'] &&
-             data.civicPoints is int && data.civicPoints >= 0 &&
-             (!('photoURL' in data) || isValidUrl(data.photoURL));
-    }
-
-    // ===============================================================
-    // Rules
-    // ===============================================================
-
-    match /users/{userId} {
-      // Users can read their own profile, or admins can read any profile
-      allow read: if isOwner(userId) || isAdmin();
-      
-      // Users can create their own profile with 'citizen' role, or admins can create any
-      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
-                    ((isOwner(userId) && request.resource.data.role == 'citizen') || isAdmin());
-      
-      // Users can update their own profile but cannot change their role, or admins can update any
-      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
-                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
-      
-      allow delete: if isAdmin();
-    }
-
-    match /test/connection {
-      allow read: if true;
-    }
-
-    match /issues/{issueId} {
-      // Authenticated users can read issues
-      allow read: if isAuthenticated();
-      
-      // Any authenticated user can create an issue
-      allow create: if isAuthenticated() && isValidIssue(request.resource.data);
-      
-      // Update rules:
-      // 1. Owners can update anything (validated by isValidIssue)
-      // 2. Wardens/Admins can update anything (validated by isValidIssue)
-      // 3. Any authenticated user can upvote or comment
-      allow update: if isAuthenticated() && isValidIssue(request.resource.data) && 
-                    (
-                      isOwner(resource.data.authorUid) || 
-                      isWarden() || 
-                      isAdmin() ||
-                      (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotes', 'comments']))
-                    );
-      
-      allow delete: if isAdmin();
-    }
-
-    // Default deny
-    match /{allPaths=**} {
+    match /{document=**} {
       allow read, write: if false;
     }
   }

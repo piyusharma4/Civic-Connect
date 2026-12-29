@@ -3,10 +3,11 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { LocateFixed, X } from 'lucide-react';
 import { useT } from '../lib/i18n';
-import { sectorById } from '../lib/noida';
+import { sectorCentre } from '../lib/noida';
+import { getPosition } from '../lib/device';
 import { useStore } from '../lib/store';
 import { IssueRow, pinColor } from '../ui/bits';
-import { cn, getPosition } from '../lib/utils';
+import { cn } from '../lib/utils';
 
 // OpenStreetMap's public tiles are fine for a pilot. Before real traffic, move to a paid or
 // self-hosted tile source — the public servers are not meant for production load.
@@ -15,10 +16,10 @@ export const TILE_ATTR = '&copy; OpenStreetMap contributors';
 
 type Filter = 'all' | 'open' | 'fixed';
 
-const SYMBOL = { open: '!', in_progress: '…', fix_submitted: '?', resolved: '✓' } as const;
+const SYMBOL = { open: '!', fix_submitted: '?', resolved: '✓' } as const;
 
 export const MapScreen: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
-  const { state } = useStore();
+  const { settings, issues } = useStore();
   const { t } = useT();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -28,15 +29,15 @@ export const MapScreen: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }
 
   const shown = useMemo(
     () =>
-      state.issues.filter((i) =>
+      issues.filter((i) =>
         filter === 'all' ? true : filter === 'fixed' ? i.status === 'resolved' : i.status !== 'resolved',
       ),
-    [state.issues, filter],
+    [issues, filter],
   );
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const home = sectorById(state.user.sectorId);
+    const home = sectorCentre(settings.sectorId);
     const m = L.map(el.current, { zoomControl: false, attributionControl: true }).setView([home.lat, home.lng], 14);
     L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
@@ -74,7 +75,7 @@ export const MapScreen: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }
     }
   }, [shown, selected]);
 
-  const sel = state.issues.find((i) => i.id === selected);
+  const sel = issues.find((i) => i.id === selected);
 
   const locate = async () => {
     const p = await getPosition();
@@ -104,8 +105,8 @@ export const MapScreen: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }
             {f.label}
             <span className="ml-1.5 opacity-60">
               {f.id === 'all'
-                ? state.issues.length
-                : state.issues.filter((i) => (f.id === 'fixed' ? i.status === 'resolved' : i.status !== 'resolved')).length}
+                ? issues.length
+                : issues.filter((i) => (f.id === 'fixed' ? i.status === 'resolved' : i.status !== 'resolved')).length}
             </span>
           </button>
         ))}

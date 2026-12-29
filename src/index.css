@@ -65,11 +65,13 @@ button:disabled {
   display: none;
 }
 
+/* The Android app sets --safe-area-inset-* itself; browsers use env(). */
 .safe-bottom {
-  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  padding-bottom: max(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)), 0.5rem);
 }
+/* A transparent top border, so the inset is added to a header's own padding instead of replacing it. */
 .safe-top {
-  padding-top: env(safe-area-inset-top);
+  border-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) solid transparent;
 }
 
 /* Leaflet */

@@ -1,11 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle, Camera, CheckCircle2, ChevronLeft, CircleAlert, Clock, Construction, Droplets, Eye,
-  Lightbulb, Loader2, Trash2, Trees, Waves, Wrench, X,
+  Lightbulb, Loader2, Send, Trash2, Trees, Waves, X, Zap,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useT } from '../lib/i18n';
-import { categoryById, isOverdue, isVerified, sectorById, slaOf } from '../lib/noida';
+import { categoryById, isOverdue, isVerified, sectorName, slaOf } from '../lib/noida';
+import { useBack } from '../lib/back';
+import type { PhotoKind } from '../lib/backend/types';
+import { useStore } from '../lib/store';
 import type { CategoryId, Issue } from '../lib/types';
 import { cn, compressImage } from '../lib/utils';
 
@@ -16,27 +19,37 @@ export const CAT_ICON: Record<CategoryId, React.ElementType> = {
   water: Droplets,
   drain: Waves,
   park: Trees,
+  power: Zap,
   other: CircleAlert,
 };
 
 export const STATUS_COLOR = {
   open: '#c26a05',
   late: '#c8331f',
-  in_progress: '#2158d0',
+  filed: '#2158d0',
   fix_submitted: '#6d3fd6',
   resolved: '#0e7c66',
 };
 
-export const pinColor = (i: Issue) => (isOverdue(i) && i.status !== 'fix_submitted' ? STATUS_COLOR.late : STATUS_COLOR[i.status]);
+export const pinColor = (i: Issue) =>
+  i.status !== 'open'
+    ? STATUS_COLOR[i.status]
+    : isOverdue(i)
+      ? STATUS_COLOR.late
+      : i.filings.length
+        ? STATUS_COLOR.filed
+        : STATUS_COLOR.open;
 
 export const StatusPill: React.FC<{ issue: Issue; className?: string }> = ({ issue, className }) => {
   const { t } = useT();
-  const map = {
-    open: { cls: 'bg-open-bg text-open', icon: Clock, label: isVerified(issue) ? t('st_verified') : t('st_open') },
-    in_progress: { cls: 'bg-work-bg text-work', icon: Wrench, label: t('st_in_progress') },
-    fix_submitted: { cls: 'bg-check-bg text-check', icon: Eye, label: t('st_fix_submitted') },
-    resolved: { cls: 'bg-brand-50 text-brand-700', icon: CheckCircle2, label: t('st_resolved') },
-  }[issue.status];
+  const filed = issue.status === 'open' && issue.filings.length > 0;
+  const map = filed
+    ? { cls: 'bg-work-bg text-work', icon: Send, label: t('st_filed') }
+    : {
+        open: { cls: 'bg-open-bg text-open', icon: Clock, label: isVerified(issue) ? t('st_verified') : t('st_open') },
+        fix_submitted: { cls: 'bg-check-bg text-check', icon: Eye, label: t('st_fix_submitted') },
+        resolved: { cls: 'bg-brand-50 text-brand-700', icon: CheckCircle2, label: t('st_resolved') },
+      }[issue.status];
   const Icon = map.icon;
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', map.cls, className)}>
@@ -45,6 +58,33 @@ export const StatusPill: React.FC<{ issue: Issue; className?: string }> = ({ iss
     </span>
   );
 };
+
+const photoCache = new Map<string, string>();
+
+/** Loads a report photo on demand. */
+export function usePhoto(issue: Issue, kind: PhotoKind) {
+  const { photo } = useStore();
+  const has = kind === 'before' ? issue.hasPhoto : !!issue.fix?.hasPhoto;
+  const key = `${issue.id}:${kind}:${kind === 'after' ? issue.fix?.at : 0}`;
+  const [loaded, setLoaded] = useState<{ key: string; src: string }>();
+
+  useEffect(() => {
+    if (!has || photoCache.has(key)) return;
+    let gone = false;
+    photo(issue.id, kind).then((src) => {
+      if (!src) return;
+      photoCache.set(key, src);
+      if (!gone) setLoaded({ key, src });
+    });
+    return () => {
+      gone = true;
+    };
+    // `photo` changes on every store update; the key already says when to reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, has]);
+
+  return has ? (photoCache.get(key) ?? (loaded?.key === key ? loaded.src : undefined)) : undefined;
+}
 
 export const OverdueChip: React.FC<{ issue: Issue }> = ({ issue }) => {
   const { t } = useT();
@@ -57,7 +97,7 @@ export const OverdueChip: React.FC<{ issue: Issue }> = ({ issue }) => {
   );
 };
 
-/** Photo, or a calm category tile when there is no photo (sample data has none). */
+/** Photo, or a calm category tile when there is no photo. */
 export const Photo: React.FC<{ src?: string; category: CategoryId; className?: string; iconClass?: string }> = ({
   src, category, className, iconClass,
 }) => {
@@ -71,14 +111,16 @@ export const Photo: React.FC<{ src?: string; category: CategoryId; className?: s
   );
 };
 
-export const IssueRow: React.FC<{ issue: Issue; onClick: () => void }> = ({ issue, onClick }) => {
-  const { t, ago } = useT();
+export const IssueRow: React.FC<{ issue: Issue; onClick: () => void; hint?: string }> = ({ issue, onClick, hint }) => {
+  const { t, lang, ago } = useT();
+  const { isLocal, mode } = useStore();
+  const src = usePhoto(issue, 'before');
   return (
     <button
       onClick={onClick}
       className="flex w-full items-stretch gap-3 rounded-2xl border border-line bg-card p-2.5 text-left transition active:scale-[0.99]"
     >
-      <Photo src={issue.photo} category={issue.category} className="h-[76px] w-[76px] shrink-0 rounded-xl" />
+      <Photo src={src} category={issue.category} className="h-[76px] w-[76px] shrink-0 rounded-xl" />
       <div className="min-w-0 flex-1 py-0.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusPill issue={issue} />
@@ -86,17 +128,18 @@ export const IssueRow: React.FC<{ issue: Issue; onClick: () => void }> = ({ issu
         </div>
         <p className="mt-1.5 truncate text-[15px] font-semibold leading-tight text-ink">{issue.title}</p>
         <p className="mt-1 truncate text-xs text-muted">
-          {sectorById(issue.sectorId).name}
+          {sectorName(issue.sectorId, lang)}
           {issue.landmark ? ` · ${issue.landmark}` : ''}
         </p>
-        <p className="mt-1 flex items-center gap-2 text-[11px] text-faint">
-          <span>{ago(issue.createdAt)}</span>
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-faint">
+          {hint ? <span className="font-semibold text-brand-700">{hint} →</span> : <span>{ago(issue.createdAt)}</span>}
           {issue.seenBy.length > 0 && (
             <span className="inline-flex items-center gap-1">
               <Eye className="h-3 w-3" />
               {t('seen_n', { n: issue.seenBy.length })}
             </span>
           )}
+          {mode === 'shared' && isLocal(issue.id) && <span>{t('only_phone')}</span>}
         </p>
       </div>
     </button>
@@ -112,7 +155,9 @@ export const Sheet: React.FC<{
   children: React.ReactNode;
   footer?: React.ReactNode;
   z?: number;
-}> = ({ title, subtitle, onClose, onBack, children, footer, z = 40 }) => (
+}> = ({ title, subtitle, onClose, onBack, children, footer, z = 40 }) => {
+  useBack(onBack ?? onClose);
+  return (
   <motion.div
     initial={{ y: '100%' }}
     animate={{ y: 0 }}
@@ -139,7 +184,8 @@ export const Sheet: React.FC<{
     <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     {footer && <div className="safe-bottom shrink-0 border-t border-line bg-card px-4 pt-3">{footer}</div>}
   </motion.div>
-);
+  );
+};
 
 export const PrimaryButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'brand' | 'plain' | 'danger' }> = ({
   className, tone = 'brand', ...props

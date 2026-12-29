@@ -1,27 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { AlertTriangle, ArrowRight, CheckCircle2, ImagePlus, LocateFixed, MapPin, MessageCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ImagePlus, LocateFixed, MapPin } from 'lucide-react';
+import { getPosition } from '../lib/device';
 import { useT } from '../lib/i18n';
-import { CATEGORIES, categoryById, distanceM, inNoida, nearestSector, sectorById } from '../lib/noida';
-import { POINTS, useStore } from '../lib/store';
+import { CATEGORIES, distanceM, inNoida, isSector, sectorCentre, suggestSector } from '../lib/noida';
+import { useStore } from '../lib/store';
 import type { CategoryId } from '../lib/types';
 import { CAT_ICON, CameraTile, PhotoButton, PrimaryButton, Sheet } from '../ui/bits';
-import { cn, getPosition } from '../lib/utils';
+import { cn } from '../lib/utils';
 import { TILE_ATTR, TILE_URL } from './MapScreen';
-import { shareOnWhatsApp } from './IssueDetail';
 
 const DUPLICATE_RADIUS_M = 60;
 
 export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => void }> = ({ onClose, onOpen }) => {
-  const { state, addIssue } = useStore();
+  const { settings, issues, addReport } = useStore();
   const { t, lang } = useT();
-  const home = sectorById(state.user.sectorId);
+  const home = sectorCentre(settings.sectorId);
 
   const [step, setStep] = useState(1);
   const [photo, setPhoto] = useState<string>();
   const [category, setCategory] = useState<CategoryId | null>(null);
   const [title, setTitle] = useState('');
+  const [note, setNote] = useState('');
   const [landmark, setLandmark] = useState('');
+  /** null until the person types one; then their number wins over the suggestion. */
+  const [typedSector, setTypedSector] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [pos, setPos] = useState({ lat: home.lat, lng: home.lng });
   const [doneId, setDoneId] = useState<string | null>(null);
 
@@ -61,23 +65,28 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
   }, [step]);
 
   const inside = inNoida(pos.lat, pos.lng);
-  const sector = nearestSector(pos.lat, pos.lng);
+  const sector = typedSector ?? suggestSector(pos.lat, pos.lng) ?? settings.sectorId;
 
   const duplicate = useMemo(() => {
     if (!category) return undefined;
-    return state.issues.find(
+    return issues.find(
       (i) => i.status !== 'resolved' && i.category === category && distanceM(i.lat, i.lng, pos.lat, pos.lng) < DUPLICATE_RADIUS_M,
     );
-  }, [state.issues, category, pos]);
+  }, [issues, category, pos]);
 
-  const submit = () => {
-    if (!category || !inside) return;
-    setDoneId(addIssue({ category, title, note: '', landmark, lat: pos.lat, lng: pos.lng, photo }));
+  const submit = async () => {
+    if (!category || !inside || !isSector(sector) || saving) return;
+    setSaving(true);
+    const cat = CATEGORIES.find((c) => c.id === category)!;
+    const id = await addReport({
+      category, title: title.trim() || cat.defaultTitle[lang], note, landmark,
+      lat: pos.lat, lng: pos.lng, sectorId: String(+sector), photo,
+    });
+    setSaving(false);
+    if (id) setDoneId(id);
   };
 
-  if (doneId && category) {
-    const cat = categoryById(category);
-    const issue = state.issues.find((i) => i.id === doneId);
+  if (doneId) {
     return (
       <Sheet onClose={onClose} z={50}>
         <div className="flex min-h-full flex-col items-center px-6 pb-6 pt-10 text-center">
@@ -85,17 +94,11 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
             <CheckCircle2 className="h-11 w-11 text-brand-600" />
           </span>
           <h2 className="mt-5 text-2xl font-extrabold tracking-tight">{t('rp_done_h')}</h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted">{t('rp_done_s', { dept: cat.dept[lang], n: cat.slaDays })}</p>
-          <span className="mt-4 rounded-full bg-open-bg px-3 py-1.5 text-sm font-bold text-open">{t('rp_done_pts', { n: POINTS.report })}</span>
+          <p className="mt-2 text-[15px] leading-relaxed text-muted">{t('rp_done_s')}</p>
           <div className="mt-auto w-full space-y-2.5 pt-10">
-            {issue && (
-              <PrimaryButton onClick={() => shareOnWhatsApp(issue, lang)} className="bg-[#128C4B] hover:bg-[#0f7a41]">
-                <MessageCircle className="h-4.5 w-4.5" />
-                {t('rp_done_share')}
-              </PrimaryButton>
-            )}
-            <PrimaryButton tone="plain" onClick={() => onOpen(doneId)}>
+            <PrimaryButton onClick={() => onOpen(doneId)}>
               {t('rp_view')}
+              <ArrowRight className="h-4 w-4" />
             </PrimaryButton>
             <button onClick={onClose} className="h-11 w-full text-sm font-semibold text-muted">
               {t('done')}
@@ -118,7 +121,7 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
         <ArrowRight className="h-4 w-4" />
       </PrimaryButton>
     ) : (
-      <PrimaryButton onClick={submit} disabled={!inside}>
+      <PrimaryButton onClick={submit} disabled={!inside || !isSector(sector) || saving}>
         {t('submit')}
       </PrimaryButton>
     );
@@ -187,6 +190,14 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
             placeholder={t('rp_title_ph')}
             className="mt-4 h-12 w-full rounded-xl border border-line bg-card px-4 text-[15px] outline-none focus:border-brand-600"
           />
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={500}
+            rows={3}
+            placeholder={t('rp_note_ph')}
+            className="mt-2.5 w-full rounded-xl border border-line bg-card px-4 py-3 text-[15px] outline-none focus:border-brand-600"
+          />
         </div>
       )}
 
@@ -212,10 +223,16 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
           </div>
           <div className="space-y-3 p-4">
             {inside ? (
-              <p className="flex items-center gap-1.5 text-sm font-semibold text-brand-700">
+              <label className="flex items-center gap-2 text-sm font-semibold text-brand-700">
                 <MapPin className="h-4 w-4" />
-                {t('rp_nearest', { sector: sector.name })}
-              </p>
+                {t('rp_sector')}
+                <input
+                  value={sector}
+                  inputMode="numeric"
+                  onChange={(e) => setTypedSector(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                  className="h-10 w-20 rounded-xl border border-line bg-card px-3 text-ink outline-none focus:border-brand-600"
+                />
+              </label>
             ) : (
               <p className="flex items-start gap-2 rounded-xl bg-late-bg p-3 text-sm font-medium text-late">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

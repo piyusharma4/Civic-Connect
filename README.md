@@ -1,83 +1,69 @@
 # Civic Connect
 
-**Report it. Track it. See it fixed.** — a civic issue app for Indian cities, piloting in Noida.
+**Report it. Chase it. See it fixed.** An Android app (and installable web app) for civic problems in Noida.
 
-Most complaint apps stop at "complaint registered". Civic Connect is built around the other end:
-**a problem only counts as fixed when someone other than the fixer confirms it on the ground.**
+It does not wait for any office to join. It writes your complaint, opens the official channel, reminds you
+to follow up, and counts a problem as fixed only when someone other than the fixer confirms it.
 
-> Status: proof of concept. Sample reports in the app are invented for illustration and are not real
-> complaints or the real performance of any authority or NGO.
+> Independent project. Not part of Noida Authority or the UP government. Version 1 pilot.
 
 ## The loop
 
-1. **Report** — photo, category, pin on the map. Three steps, under a minute. English or Hindi.
-2. **Verify** — neighbours tap "I see this too". Three confirmations mark a report as verified.
-3. **Own** — each category has a responsible department and a target time. Miss the target and the
-   report escalates one level for every further period missed (up to level 3), in public.
-4. **Fix** — the authority, an NGO or a citizen takes it up and posts an "after" photo. The app
-   records how far from the reported spot the photo was taken.
-5. **Confirm** — the fixer cannot close their own work. The reporter, or two other citizens, must
-   answer "Is it really fixed?". "Not fixed" reopens it and costs the sector points.
-6. **Score** — every sector gets a 0–100 score and an A–E grade.
+1. **Report**: photo, category, details, pin, sector.
+2. **File it officially**: WhatsApp or phone, with the message written in English or Hindi.
+3. **Follow up**: save the complaint number. The app says when to remind and when to take it to UP Jansunwai.
+4. **Back it**: neighbours tap "I see this too".
+5. **Confirm**: anyone can post an "after" photo; the reporter, or two other people, must confirm it.
 
-### Sector score
+## Get the APK
 
-| Part | Points |
-|------|--------|
-| Share of reports with a confirmed fix | 45 |
-| Share of fixes delivered inside the target time | 25 |
-| How little of the open backlog is overdue | 15 |
-| Citizen participation (confirmations per report) | 15 |
-| Each reopened fix | −3 (max −12) |
+GitHub builds it on every push: **Actions → Android APK → latest run → civic-connect-apk** (a zip with the
+APK inside). Open the APK on an Android phone (Android 7 or newer) and allow installing from that source.
 
-## Run it
+## Turn on shared reports (one time)
+
+Until this is done the app works, but reports stay on each phone.
+
+In the [Firebase console](https://console.firebase.google.com/), open the project named in
+`firebase-applet-config.json`, then:
+
+1. **Authentication → Sign-in method → Anonymous → Enable.**
+2. **Firestore Database →** choose the database named in that same file **→ Rules**, replace everything
+   with the contents of `firestore.rules`, and **Publish**.
+
+Publishing these rules stops the older April web version from writing to that database.
+
+No billing account is needed: photos are kept as small documents instead of Cloud Storage.
+
+## Develop
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev          # http://localhost:5173
+npm test             # screens and follow-up logic
+npm run test:rules   # two pretend phones against local Firebase emulators (needs Java 21)
+npm run build:app    # web build + copy into android/
 ```
 
-```bash
-npm run build      # type-check + production build into dist/
-npm run preview    # serve the production build
-```
+## What is not built yet
 
-No API keys are needed. The map uses OpenStreetMap tiles.
+- A web page so neighbours without the app can back a report
+- Real sector boundaries (the sector is typed, with a suggestion near a few known points)
+- Push notifications for other people's updates (reminders are on your own phone only)
+- Moderation beyond flagging (three flags hide a post; delete it in the Firebase console)
+- A private release key and a Play Store listing
 
-## Install it on a phone
+## Check before wider use
 
-The app is a PWA. Phones only offer "Install" / "Add to Home screen" over **HTTPS**, so deploy
-`dist/` to any static host (Netlify, Vercel, Cloudflare Pages, Firebase Hosting), open the URL in
-Chrome on Android and choose **Install app**. On iPhone: Safari → Share → **Add to Home Screen**.
-The camera and GPS also need HTTPS.
-
-## Demo script (one phone, three roles)
-
-1. As **Citizen**: tap **+**, take a photo, pick a category, confirm the pin, submit.
-2. **Me → Demo role → Authority officer** (or NGO partner): open the report, **Take this up**,
-   then **Post fix photo**.
-3. Switch back to **Citizen**: Home shows "Was this really fixed?" — open it, drag the
-   before/after slider, tap **Yes, fixed**. The sector score moves.
-
-## What is real and what is not yet
-
-| Works now | Not built yet |
-|-----------|---------------|
-| Full report → fix → confirm → score loop | Accounts and phone-number login (OTP) |
-| Camera capture, compression, before/after | A shared backend — data lives on the device |
-| GPS distance check on proof photos | Push / WhatsApp notifications |
-| Duplicate detection within 60 m | Real sector boundaries (nearest centre is used) |
-| SLA clock and escalation levels | Any real hand-off to an authority system |
-| Hindi + English, installable, offline shell | Moderation and abuse controls |
+- The helpline numbers in `src/lib/channels.ts` come from public directories. Confirm each one.
+- Map tiles come from OpenStreetMap's public servers, which suit a small pilot only.
+- Anonymous sign-in is easy to abuse at scale. Add Firebase App Check or phone login before growing.
 
 ## Structure
 
 ```
-src/
-  lib/      types, Noida sectors + categories + SLA, scoring, store (IndexedDB), i18n, sample data
-  screens/  Onboarding, Home, MapScreen, Report, IssueDetail, Scores, Me
-  ui/       shared components
+src/lib/       types, actions, official channels, storage (phone and shared), translations
+src/screens/   Onboarding, Home, MapScreen, Report, IssueDetail, Sectors, Me
+android/       Capacitor Android project
+tests/         screens, logic, and server rules
 ```
-
-`firestore.rules` and `firebase-applet-config.json` are left from the earlier version for when the
-shared backend is added; the current build does not use them.
