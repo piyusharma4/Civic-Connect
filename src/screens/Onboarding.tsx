@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { ArrowRight, Camera, CheckCircle2, Eye } from 'lucide-react';
 import { useT } from '../lib/i18n';
-import { SECTORS } from '../lib/noida';
+import { OTHER_SECTOR, SECTORS } from '../lib/noida';
 import { useStore } from '../lib/store';
 import { Logo, PrimaryButton } from '../ui/bits';
 import { cn } from '../lib/utils';
 
 export const Onboarding: React.FC = () => {
-  const { state, setLang, onboard } = useStore();
+  const { state, setLang, onboard, mode } = useStore();
+  const [busy, setBusy] = useState(false);
   const { t } = useT();
   const [name, setName] = useState('');
   const [sector, setSector] = useState(state.user.sectorId);
@@ -45,9 +46,12 @@ export const Onboarding: React.FC = () => {
 
       <form
         className="flex flex-1 flex-col gap-5 px-6 py-6"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (name.trim()) onboard(name, sector);
+          if (!name.trim() || busy) return;
+          setBusy(true);
+          await onboard(name, sector);
+          setBusy(false);
         }}
       >
         <label className="block">
@@ -78,15 +82,25 @@ export const Onboarding: React.FC = () => {
                 {s.id}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setSector(OTHER_SECTOR.id)}
+              className={cn(
+                'col-span-4 h-11 rounded-xl border text-sm font-semibold transition',
+                sector === OTHER_SECTOR.id ? 'border-brand-600 bg-brand-600 text-white' : 'border-line bg-card text-ink',
+              )}
+            >
+              {OTHER_SECTOR.name}
+            </button>
           </div>
         </div>
 
         <div className="mt-auto pt-2">
-          <PrimaryButton type="submit" disabled={!name.trim()}>
+          <PrimaryButton type="submit" disabled={!name.trim() || busy}>
             {t('ob_start')}
             <ArrowRight className="h-4 w-4" />
           </PrimaryButton>
-          <p className="mt-3 text-center text-xs text-faint">{t('ob_note')}</p>
+          <p className="mt-3 text-center text-xs text-faint">{t(mode === 'live' ? 'ob_public' : 'ob_note')}</p>
         </div>
       </form>
     </div>

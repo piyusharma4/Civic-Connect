@@ -21,7 +21,11 @@ export function compressImage(file: File, maxSide = 1280, quality = 0.72): Promi
       if (!ctx) return reject(new Error('Canvas not available'));
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', quality));
+      // Busy scenes compress badly; step down so the upload stays under the 1 MB storage limit.
+      let q = quality;
+      let out = canvas.toDataURL('image/jpeg', q);
+      while (out.length > 1_300_000 && q > 0.35) out = canvas.toDataURL('image/jpeg', (q -= 0.12));
+      resolve(out);
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);

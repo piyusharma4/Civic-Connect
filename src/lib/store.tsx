@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { categoryById, CONFIRM_THRESHOLD, nearestSector, VERIFY_THRESHOLD } from './noida';
+import { categoryById, CONFIRM_THRESHOLD, nearestSector, SECTORS, VERIFY_THRESHOLD } from './noida';
+import { fixerSplit, people, rankSectors, statsOf, type Scoreboard } from './scoring';
 import { seedIssues } from './seed';
+import type { Key } from './i18n';
 import type { Actor, AppState, CategoryId, Issue, Lang, Role, User } from './types';
 import { kvGet, kvSet, uid } from './utils';
 
@@ -44,20 +46,44 @@ export interface FixInput {
   photo?: string;
   note?: string;
   distanceM: number | null;
+  pos: { lat: number; lng: number } | null;
 }
 
-interface Store {
+export interface LiveStore {
+  auth: 'loading' | 'signed_out' | 'signed_in' | 'blocked';
+  isAdmin: boolean;
+  offline: boolean;
+  notice: Key | null;
+  notify: (key: Key | null) => void;
+  /** Fetches one report with its full history. False = not found. */
+  loadIssue: (id: string) => Promise<boolean>;
+  release: (id: string) => void;
+  deleteIssue: (id: string) => Promise<boolean>;
+  flag: (id: string, reason: string) => Promise<boolean>;
+  signOut: () => void;
+  deleteAccount: () => Promise<boolean>;
+  rpc: <T>(fn: string, args?: Record<string, unknown>) => Promise<T>;
+  refresh: () => Promise<void>;
+}
+
+export interface Store {
+  /** Shared database, or the self-contained demo that keeps everything on this phone. */
+  mode: 'live' | 'demo';
   ready: boolean;
+  scores: Scoreboard;
+  /** Live mode only. */
+  live?: LiveStore;
   state: AppState;
   me: Actor;
-  onboard: (name: string, sectorId: string) => void;
+  onboard: (name: string, sectorId: string) => void | Promise<unknown>;
   setLang: (lang: Lang) => void;
   setRole: (role: Role) => void;
   updateUser: (patch: Partial<User>) => void;
-  addIssue: (input: NewIssue) => string;
+  /** Resolves to the new id, or null if it could not be sent (the form keeps what was typed). */
+  addIssue: (input: NewIssue) => Promise<string | null>;
   toggleSeen: (id: string) => void;
   takeUp: (id: string) => void;
-  submitFix: (id: string, fix: FixInput) => void;
+  submitFix: (id: string, fix: FixInput) => Promise<boolean>;
   confirmFix: (id: string) => void;
   rejectFix: (id: string, reason: string) => void;
   simulateNeighbours: (id: string) => void;
@@ -66,7 +92,7 @@ interface Store {
   resetDemo: () => void;
 }
 
-const Ctx = createContext<Store | null>(null);
+export const Ctx = createContext<Store | null>(null);
 
 export const useStore = () => {
   const s = useContext(Ctx);
@@ -74,7 +100,10 @@ export const useStore = () => {
   return s;
 };
 
-export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+/** Officers and NGO staff cannot sign off each other's work; only the reporter and citizens judge a fix. */
+export const mayVote = (i: Issue, a: Actor) => i.reporter.id === a.id || a.role === 'citizen';
+
+export const DemoProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AppState>(freshState);
   const [ready, setReady] = useState(false);
   const stateRef = useRef(state);
@@ -121,8 +150,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     points: isMine(i.fix?.by.id) ? POINTS.fix : 0,
   });
 
+  const scores = useMemo<Scoreboard>(() => {
+    const mine = state.issues.filter((i) => isMine(i.reporter.id)).length;
+    const you = { id: 'me', name: state.user.name, role: 'citizen' as const, reports: mine, fixes: 0, points: state.user.points };
+    return {
+      sectors: rankSectors(SECTORS.map((s) => statsOf(s.id, state.issues))),
+      split: fixerSplit(state.issues),
+      people: [...people(state.issues).filter((p) => !isMine(p.id)), you].sort((a, b) => b.points - a.points).slice(0, 15),
+    };
+  }, [state.issues, state.user]);
+
   const store: Store = {
+    mode: 'demo',
     ready,
+    scores,
     state,
     me,
 
@@ -133,7 +174,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRole: (role) => setState((s) => ({ ...s, user: { ...s.user, role } })),
     updateUser: (patch) => setState((s) => ({ ...s, user: { ...s.user, ...patch } })),
 
-    addIssue: (input) => {
+    addIssue: async (input) => {
       const id = uid();
       const now = Date.now();
       const actor = actorOf(stateRef.current.user);
@@ -193,7 +234,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }),
 
-    submitFix: (id, fix) =>
+    submitFix: async (id, fix) => {
       patchIssue(id, (i, actor) => {
         if (i.status === 'resolved' || i.status === 'fix_submitted') return null;
         const now = Date.now();
@@ -206,12 +247,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             timeline: [...i.timeline, { at: now, type: 'fix', actor: actor.name, role: actor.role, text: fix.note }],
           },
         };
-      }),
+      });
+      return true;
+    },
 
     confirmFix: (id) =>
       patchIssue(id, (i, actor) => {
         if (i.status !== 'fix_submitted' || !i.fix) return null;
-        if (i.fix.by.id === actor.id || i.fix.confirms.includes(actor.id)) return null;
+        if (i.fix.by.id === actor.id || !mayVote(i, actor) || i.fix.confirms.includes(actor.id)) return null;
         const fix = { ...i.fix, confirms: [...i.fix.confirms, actor.id] };
         const next = { ...i, fix };
         const closes = actor.id === i.reporter.id || fix.confirms.length >= CONFIRM_THRESHOLD;
@@ -223,7 +266,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     rejectFix: (id, reason) =>
       patchIssue(id, (i, actor) => {
         if (i.status !== 'fix_submitted' || !i.fix) return null;
-        if (i.fix.by.id === actor.id || i.fix.rejects.includes(actor.id)) return null;
+        if (i.fix.by.id === actor.id || !mayVote(i, actor) || i.fix.rejects.includes(actor.id)) return null;
         const rejects = [...i.fix.rejects, actor.id];
         const reopens = actor.id === i.reporter.id || rejects.length >= CONFIRM_THRESHOLD;
         if (!reopens) return { issue: { ...i, fix: { ...i.fix, rejects } }, points: POINTS.vote };

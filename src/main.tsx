@@ -1,13 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { StoreProvider } from './lib/store';
+import { isLive, LiveProvider } from './lib/live';
+import { DemoProvider } from './lib/store';
 import './index.css';
+
+const Provider = isLive ? LiveProvider : DemoProvider;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StoreProvider>
+    <Provider>
       <App />
-    </StoreProvider>
+    </Provider>
   </StrictMode>,
 );

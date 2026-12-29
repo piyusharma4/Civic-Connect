@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { AlertTriangle, ArrowRight, CheckCircle2, ImagePlus, LocateFixed, MapPin, MessageCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ImagePlus, Loader2, LocateFixed, MapPin, MessageCircle } from 'lucide-react';
 import { useT } from '../lib/i18n';
 import { CATEGORIES, categoryById, distanceM, inNoida, nearestSector, sectorById } from '../lib/noida';
 import { POINTS, useStore } from '../lib/store';
@@ -13,7 +13,8 @@ import { shareOnWhatsApp } from './IssueDetail';
 const DUPLICATE_RADIUS_M = 60;
 
 export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => void }> = ({ onClose, onOpen }) => {
-  const { state, addIssue } = useStore();
+  const { state, addIssue, mode } = useStore();
+  const [busy, setBusy] = useState(false);
   const { t, lang } = useT();
   const home = sectorById(state.user.sectorId);
 
@@ -70,9 +71,11 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
     );
   }, [state.issues, category, pos]);
 
-  const submit = () => {
-    if (!category || !inside) return;
-    setDoneId(addIssue({ category, title, note: '', landmark, lat: pos.lat, lng: pos.lng, photo }));
+  const submit = async () => {
+    if (!category || !inside || busy) return;
+    setBusy(true);
+    setDoneId(await addIssue({ category, title, note: '', landmark, lat: pos.lat, lng: pos.lng, photo }));
+    setBusy(false);
   };
 
   if (doneId && category) {
@@ -85,7 +88,7 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
             <CheckCircle2 className="h-11 w-11 text-brand-600" />
           </span>
           <h2 className="mt-5 text-2xl font-extrabold tracking-tight">{t('rp_done_h')}</h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted">{t('rp_done_s', { dept: cat.dept[lang], n: cat.slaDays })}</p>
+          <p className="mt-2 text-[15px] leading-relaxed text-muted">{t(mode === 'live' ? 'rp_done_live' : 'rp_done_s', { dept: cat.dept[lang], n: cat.slaDays })}</p>
           <span className="mt-4 rounded-full bg-open-bg px-3 py-1.5 text-sm font-bold text-open">{t('rp_done_pts', { n: POINTS.report })}</span>
           <div className="mt-auto w-full space-y-2.5 pt-10">
             {issue && (
@@ -118,7 +121,8 @@ export const Report: React.FC<{ onClose: () => void; onOpen: (id: string) => voi
         <ArrowRight className="h-4 w-4" />
       </PrimaryButton>
     ) : (
-      <PrimaryButton onClick={submit} disabled={!inside}>
+      <PrimaryButton onClick={submit} disabled={!inside || busy}>
+        {busy && <Loader2 className="h-4 w-4 animate-spin" />}
         {t('submit')}
       </PrimaryButton>
     );

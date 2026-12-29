@@ -2,34 +2,33 @@ import React, { useMemo, useState } from 'react';
 import { ChevronRight, Eye, MapPin } from 'lucide-react';
 import { useT } from '../lib/i18n';
 import { isOverdue, sectorById, slaOf } from '../lib/noida';
-import { scoreSector } from '../lib/scoring';
-import { isMine, useStore } from '../lib/store';
+import { isMine, mayVote, useStore } from '../lib/store';
 import type { Issue } from '../lib/types';
 import { IssueRow, Photo } from '../ui/bits';
 import { cn } from '../lib/utils';
 
 type Filter = 'mine' | 'all' | 'overdue' | 'fixed';
 
-export const GRADE_COLOR: Record<string, string> = { A: '#0e7c66', B: '#4d7c0f', C: '#c26a05', D: '#c2410c', E: '#c8331f' };
+export const GRADE_COLOR: Record<string, string> = { A: '#0e7c66', B: '#4d7c0f', C: '#c26a05', D: '#c2410c', E: '#c8331f', '-': '#5e6b67' };
 
 export const Home: React.FC<{ onOpen: (id: string) => void; onScores: () => void }> = ({ onOpen, onScores }) => {
-  const { state, me } = useStore();
+  const { state, me, scores } = useStore();
   const { t } = useT();
   const { user, issues } = state;
   const responder = user.role !== 'citizen';
   const [filter, setFilter] = useState<Filter>(responder ? 'overdue' : 'mine');
 
   const sector = sectorById(user.sectorId);
-  const score = useMemo(() => scoreSector(user.sectorId, issues), [user.sectorId, issues]);
+  const score = scores.sectors.find((s) => s.sectorId === user.sectorId);
 
   // Fixes waiting for an independent check — the step that makes "resolved" mean something.
   const toCheck = useMemo(
     () =>
       issues
-        .filter((i) => i.status === 'fix_submitted' && i.fix && i.fix.by.id !== me.id && !i.fix.confirms.includes(me.id) && !i.fix.rejects.includes(me.id))
+        .filter((i) => i.status === 'fix_submitted' && i.fix && i.fix.by.id !== me.id && mayVote(i, me) && !i.fix.confirms.includes(me.id) && !i.fix.rejects.includes(me.id))
         .sort((a, b) => Number(isMine(b.reporter.id)) - Number(isMine(a.reporter.id)) || Number(b.sectorId === user.sectorId) - Number(a.sectorId === user.sectorId))
         .slice(0, 6),
-    [issues, me.id, user.sectorId],
+    [issues, me, user.sectorId],
   );
 
   const list = useMemo(() => {
@@ -69,17 +68,17 @@ export const Home: React.FC<{ onOpen: (id: string) => void; onScores: () => void
         <button onClick={onScores} className="mt-4 flex w-full items-center gap-4 rounded-2xl bg-brand-900 p-4 text-left text-white">
           <div
             className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-white"
-            style={{ color: GRADE_COLOR[score.grade] }}
+            style={{ color: GRADE_COLOR[score?.grade ?? '-'] }}
           >
-            <span className="text-[26px] font-extrabold leading-none">{score.score}</span>
-            <span className="mt-0.5 text-[10px] font-bold tracking-wide">GRADE {score.grade}</span>
+            <span className="text-[26px] font-extrabold leading-none">{score?.grade ? score.score : '–'}</span>
+            <span className="mt-0.5 text-[10px] font-bold tracking-wide">{score?.grade ? `GRADE ${score.grade}` : ''}</span>
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-white/65">{t('sector_score')} · {sector.name}</p>
+            <p className="text-xs font-semibold text-white/65">{score?.grade ? t('sector_score') : t('no_grade')} · {sector.name}</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
-              <Stat n={score.open} label={t('open')} />
-              <Stat n={score.resolved} label={t('fixed')} />
-              <Stat n={score.overdue} label={t('overdue')} warn={score.overdue > 0} />
+              <Stat n={score?.open ?? 0} label={t('open')} />
+              <Stat n={score?.resolved ?? 0} label={t('fixed')} />
+              <Stat n={score?.overdue ?? 0} label={t('overdue')} warn={!!score?.overdue} />
             </div>
           </div>
           <ChevronRight className="h-5 w-5 shrink-0 text-white/50" />
