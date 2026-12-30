@@ -10,8 +10,8 @@ import { cn, getPosition } from '../lib/utils';
 
 // OpenStreetMap's public tiles are fine for a pilot. Before real traffic, move to a paid or
 // self-hosted tile source — the public servers are not meant for production load.
-export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const TILE_ATTR = '&copy; OpenStreetMap contributors';
+export const TILE_URL = import.meta.env.VITE_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const TILE_ATTR = import.meta.env.VITE_TILE_ATTRIBUTION || '&copy; OpenStreetMap contributors';
 
 type Filter = 'all' | 'open' | 'fixed';
 

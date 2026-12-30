@@ -7,6 +7,11 @@ export interface Sector {
   lng: number;
 }
 
+/** Sectors that are not in the pilot list yet. Reports there are kept, but no listed sector is blamed for them. */
+export const OTHER_SECTOR: Sector = { id: 'other', name: 'Rest of Noida', lat: 28.566, lng: 77.356 };
+/** A pin further than this from every listed centre belongs to OTHER_SECTOR. */
+const SECTOR_RADIUS_M = 1500;
+
 /**
  * Pilot sectors with approximate centre points. A pin is assigned to the nearest centre.
  * Production needs the real sector / work-circle boundary polygons from Noida Authority GIS.
@@ -43,11 +48,11 @@ export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number
 }
 
 export function nearestSector(lat: number, lng: number): Sector {
-  let best = SECTORS[0];
-  let bestD = Infinity;
+  let best = OTHER_SECTOR;
+  let bestD = SECTOR_RADIUS_M;
   for (const s of SECTORS) {
     const d = distanceM(lat, lng, s.lat, s.lng);
-    if (d < bestD) {
+    if (d <= bestD) {
       bestD = d;
       best = s;
     }
@@ -55,7 +60,7 @@ export function nearestSector(lat: number, lng: number): Sector {
   return best;
 }
 
-export const sectorById = (id: string) => SECTORS.find((s) => s.id === id) ?? SECTORS[0];
+export const sectorById = (id: string) => SECTORS.find((s) => s.id === id) ?? OTHER_SECTOR;
 
 export interface Category {
   id: CategoryId;
@@ -159,7 +164,9 @@ export interface Sla {
 export function slaOf(issue: Issue, now = Date.now()): Sla {
   const sla = categoryById(issue.category).slaDays;
   const dueAt = issue.createdAt + sla * DAY;
-  const end = issue.status === 'resolved' && issue.resolvedAt ? issue.resolvedAt : now;
+  // The clock stops when a fix is posted: waiting for neighbours to check it is not the fixer's delay.
+  // If they say "not fixed", the fix is cleared and the clock runs on.
+  const end = issue.fix?.at ?? issue.resolvedAt ?? now;
   const overdueDays = Math.max(0, Math.floor((end - dueAt) / DAY));
   const daysLeft = Math.max(0, Math.ceil((dueAt - end) / DAY));
   const late = end > dueAt;

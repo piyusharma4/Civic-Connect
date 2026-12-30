@@ -1,28 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Building2, ChevronDown, HeartHandshake, Info, User } from 'lucide-react';
 import { useT } from '../lib/i18n';
 import { sectorById } from '../lib/noida';
-import { allSectorScores, fixerSplit, people, type SectorScore } from '../lib/scoring';
+import { type SectorScore } from '../lib/scoring';
 import { useStore } from '../lib/store';
 import { cn } from '../lib/utils';
 import { GRADE_COLOR } from './Home';
 
 export const Scores: React.FC = () => {
-  const { state } = useStore();
+  const { state, scores, mode } = useStore();
   const { t } = useT();
   const [tab, setTab] = useState<'sectors' | 'people'>('sectors');
   const [open, setOpen] = useState<string | null>(state.user.sectorId);
 
-  const scores = useMemo(() => allSectorScores(state.issues), [state.issues]);
-  const split = useMemo(() => fixerSplit(state.issues), [state.issues]);
+  const { sectors, split, people: ranking } = scores;
   const splitTotal = Math.max(1, split.authority + split.ngo + split.citizen);
-
-  const ranking = useMemo(() => {
-    const list = people(state.issues).filter((p) => !p.id.startsWith('me'));
-    const mine = state.issues.filter((i) => i.reporter.id.startsWith('me')).length;
-    const you = { id: 'me', name: state.user.name, role: 'citizen' as const, reports: mine, fixes: 0, points: state.user.points };
-    return [...list, you].sort((a, b) => b.points - a.points).slice(0, 15);
-  }, [state.issues, state.user]);
 
   const parts: { key: 'authority' | 'ngo' | 'citizen'; label: string; color: string; icon: React.ElementType }[] = [
     { key: 'authority', label: t('r_authority'), color: '#2158d0', icon: Building2 },
@@ -38,7 +30,7 @@ export const Scores: React.FC = () => {
             <h1 className="text-[22px] font-extrabold tracking-tight">{t('sc_title')}</h1>
             <p className="mt-0.5 text-sm text-muted">{t('sc_sub')}</p>
           </div>
-          <span className="shrink-0 rounded-full bg-paper px-2.5 py-1 text-[11px] font-semibold text-faint ring-1 ring-line">{t('sample_data')}</span>
+          {mode === 'demo' && <span className="shrink-0 rounded-full bg-paper px-2.5 py-1 text-[11px] font-semibold text-faint ring-1 ring-line">{t('sample_data')}</span>}
         </div>
 
         <div className="mt-4 rounded-2xl border border-line p-3.5">
@@ -74,7 +66,7 @@ export const Scores: React.FC = () => {
 
       {tab === 'sectors' ? (
         <div className="mt-3 space-y-2 px-4">
-          {scores.map((s, idx) => (
+          {sectors.map((s, idx) => (
             <SectorRow
               key={s.sectorId}
               s={s}
@@ -130,7 +122,7 @@ const SectorRow: React.FC<{ s: SectorScore; rank: number; mine: boolean; open: b
   s, rank, mine, open, onToggle,
 }) => {
   const { t } = useT();
-  const color = GRADE_COLOR[s.grade];
+  const color = GRADE_COLOR[s.grade ?? '-'];
   const rows: [string, number, number][] = [
     [t('sc_p1'), s.parts.resolution, 45],
     [t('sc_p2'), s.parts.speed, 25],
@@ -142,7 +134,7 @@ const SectorRow: React.FC<{ s: SectorScore; rank: number; mine: boolean; open: b
       <button onClick={onToggle} className="flex w-full items-center gap-3 p-3 text-left" aria-expanded={open}>
         <span className="w-5 text-center text-sm font-bold text-faint">{rank}</span>
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold text-white" style={{ background: color }}>
-          {s.grade}
+          {s.grade ?? '–'}
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold">
@@ -155,7 +147,7 @@ const SectorRow: React.FC<{ s: SectorScore; rank: number; mine: boolean; open: b
           </p>
         </div>
         <span className="text-xl font-extrabold" style={{ color }}>
-          {s.score}
+          {s.grade ? s.score : '–'}
         </span>
         <ChevronDown className={cn('h-4 w-4 text-faint transition-transform', open && 'rotate-180')} />
       </button>

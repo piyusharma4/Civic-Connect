@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Award, Building2, HeartHandshake, Info, RotateCcw, User } from 'lucide-react';
 import { useT, type Key } from '../lib/i18n';
-import { SECTORS, sectorById } from '../lib/noida';
+import { OTHER_SECTOR, SECTORS, sectorById } from '../lib/noida';
 import { isMine, POINTS, useStore } from '../lib/store';
 import type { Role } from '../lib/types';
-import { IssueRow } from '../ui/bits';
+import { IssueRow, PrimaryButton } from '../ui/bits';
 import { cn } from '../lib/utils';
+import { Legal } from './Legal';
+import { Moderation } from './Moderation';
 
 const ROLES: { id: Role; key: Key; icon: React.ElementType }[] = [
   { id: 'citizen', key: 'role_citizen', icon: User },
@@ -14,7 +16,9 @@ const ROLES: { id: Role; key: Key; icon: React.ElementType }[] = [
 ];
 
 export const Me: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
-  const { state, setLang, setRole, updateUser, resetDemo } = useStore();
+  const { state, setLang, setRole, updateUser, resetDemo, live } = useStore();
+  const [sheet, setSheet] = useState<'legal' | 'mod' | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const { t } = useT();
   const { user } = state;
   const [confirmReset, setConfirmReset] = useState(false);
@@ -77,7 +81,7 @@ export const Me: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
           </div>
         </section>
 
-        <section>
+        {!live && <section>
           <h2 className="text-[15px] font-bold">{t('demo_role')}</h2>
           <p className="mt-0.5 text-xs text-muted">{t('demo_role_sub')}</p>
           <div className="mt-2.5 grid grid-cols-3 gap-2">
@@ -95,7 +99,7 @@ export const Me: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
               </button>
             ))}
           </div>
-        </section>
+        </section>}
 
         <section className="grid grid-cols-2 gap-2.5">
           <label className="block">
@@ -116,7 +120,7 @@ export const Me: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
               onChange={(e) => updateUser({ sectorId: e.target.value })}
               className="mt-1.5 h-11 w-full rounded-xl border border-line bg-card px-3 text-sm font-semibold outline-none"
             >
-              {SECTORS.map((s) => (
+              {[...SECTORS, OTHER_SECTOR].map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -127,10 +131,27 @@ export const Me: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
 
         <section className="flex gap-2.5 rounded-2xl bg-card p-3.5 ring-1 ring-line">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-faint" />
-          <p className="text-[13px] leading-relaxed text-muted">{t('about_demo')}</p>
+          <p className="text-[13px] leading-relaxed text-muted">{t(live ? 'about_live' : 'about_demo')}</p>
         </section>
 
-        {confirmReset ? (
+        {live ? (
+          <section className="space-y-2">
+            {live.isAdmin && <PrimaryButton onClick={() => setSheet('mod')}>{t('mod_title')}</PrimaryButton>}
+            <PrimaryButton tone="plain" onClick={() => setSheet('legal')}>{t('legal')}</PrimaryButton>
+            <PrimaryButton tone="plain" onClick={live.signOut}>{t('sign_out')}</PrimaryButton>
+            {deleting ? (
+              <div className="rounded-2xl border border-late/25 bg-late-bg p-3.5">
+                <p className="text-sm">{t('del_account_s')}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <PrimaryButton tone="plain" onClick={() => setDeleting(false)}>{t('cancel')}</PrimaryButton>
+                  <PrimaryButton tone="danger" onClick={live.deleteAccount}>{t('delete')}</PrimaryButton>
+                </div>
+              </div>
+            ) : (
+              <button onClick={() => setDeleting(true)} className="h-11 w-full text-sm font-semibold text-late">{t('del_account')}</button>
+            )}
+          </section>
+        ) : confirmReset ? (
           <div className="rounded-2xl border border-late/25 bg-late-bg p-3.5">
             <p className="text-sm text-ink">{t('reset_confirm')}</p>
             <div className="mt-3 flex gap-2">
@@ -155,6 +176,11 @@ export const Me: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
           </button>
         )}
       </div>
+      {sheet && (
+        <div className="absolute inset-0 z-30">
+          {sheet === 'legal' ? <Legal onClose={() => setSheet(null)} /> : live && <Moderation live={live} onClose={() => setSheet(null)} onOpen={onOpen} />}
+        </div>
+      )}
     </div>
   );
 };

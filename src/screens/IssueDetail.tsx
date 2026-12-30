@@ -6,7 +6,7 @@ import {
 import { AnimatePresence } from 'motion/react';
 import { useT } from '../lib/i18n';
 import { categoryById, CONFIRM_THRESHOLD, distanceM, ESCALATION, isVerified, PROOF_RADIUS_M, sectorById, slaOf } from '../lib/noida';
-import { isMine, useStore } from '../lib/store';
+import { isMine, mayVote, useStore } from '../lib/store';
 import type { Issue, Lang, Role, Status, TimelineEvent } from '../lib/types';
 import { CameraTile, Photo, PrimaryButton, Sheet, StatusPill } from '../ui/bits';
 import { cn, getPosition } from '../lib/utils';
@@ -18,8 +18,8 @@ export function shareOnWhatsApp(issue: Issue, lang: Lang) {
   const where = [issue.landmark, sector, 'Noida'].filter(Boolean).join(', ');
   const text =
     lang === 'hi'
-      ? `🚧 ${issue.title}\n📍 ${where}\n\nक्या आपको भी यह दिखा? Civic Connect पर “मुझे भी दिखा” दबाइए ताकि यह जल्दी ठीक हो।\n${location.origin}`
-      : `🚧 ${issue.title}\n📍 ${where}\n\nHave you seen this too? Tap “I see this too” on Civic Connect so it gets fixed faster.\n${location.origin}`;
+      ? `🚧 ${issue.title}\n📍 ${where}\n\nक्या आपको भी यह दिखा? Civic Connect पर “मुझे भी दिखा” दबाइए ताकि यह जल्दी ठीक हो।\n${location.origin}/?i=${issue.id}`
+      : `🚧 ${issue.title}\n📍 ${where}\n\nHave you seen this too? Tap “I see this too” on Civic Connect so it gets fixed faster.\n${location.origin}/?i=${issue.id}`;
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 }
 
@@ -30,6 +30,11 @@ export const IssueDetail: React.FC<{ id: string; onClose: () => void }> = ({ id,
   const { t, lang, ago } = useT();
   const [fixing, setFixing] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const [flagging, setFlagging] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const live = store.live;
+  const moderate = (fn: string, args: Record<string, unknown>) =>
+    live?.rpc(fn, args).then(() => live.loadIssue(id), () => live.notify('e_generic'));
   const [comment, setComment] = useState('');
 
   const issue = store.state.issues.find((i) => i.id === id);
@@ -101,7 +106,7 @@ export const IssueDetail: React.FC<{ id: string; onClose: () => void }> = ({ id,
                       : t('due_in', { n: sla.daysLeft })}
               </p>
               {sla.level > 0 && issue.status !== 'resolved' && (
-                <p className="mt-0.5 text-[13px] font-semibold text-late">{t('escalated', { level: ESCALATION[sla.level as 1 | 2 | 3][lang] })}</p>
+                <p className="mt-0.5 text-[13px] font-semibold text-late">{live ? t('late_level', { n: sla.level }) : t('escalated', { level: ESCALATION[sla.level as 1 | 2 | 3][lang] })}</p>
               )}
               <p className="mt-1 text-[13px] text-muted">
                 {t('responsible')}: <span className="font-semibold text-ink">{cat.dept[lang]}</span> · {t('target', { n: cat.slaDays })}
@@ -138,7 +143,12 @@ export const IssueDetail: React.FC<{ id: string; onClose: () => void }> = ({ id,
           <h2 className="text-[15px] font-bold">{t('timeline')}</h2>
           <ol className="mt-3 space-y-0">
             {issue.timeline.map((e, idx) => (
-              <TimelineRow key={idx} e={e} last={idx === issue.timeline.length - 1} />
+              <TimelineRow
+                key={idx}
+                e={e}
+                last={idx === issue.timeline.length - 1}
+                onHide={live?.isAdmin && e.type === 'comment' ? () => moderate('admin_hide_comment', { p_event: e.id }) : undefined}
+              />
             ))}
           </ol>
           <form
@@ -167,11 +177,36 @@ export const IssueDetail: React.FC<{ id: string; onClose: () => void }> = ({ id,
             </button>
           </form>
         </section>
+
+        {live && (
+          <section className="space-y-2 border-t border-line pt-3">
+            <p className="text-xs leading-relaxed text-muted">{t('about_live')}</p>
+            {live.isAdmin && (
+              <button onClick={() => moderate('admin_review', { p_id: id, p_hidden: !issue.hidden })} className="block h-10 text-sm font-semibold text-late">
+                {t('mod_title')}: {t(issue.hidden ? 'mod_keep' : 'mod_hide')}
+              </button>
+            )}
+            {!isReporter ? (
+              <button onClick={() => setFlagging(true)} className="block h-10 text-sm font-semibold text-muted">{t('flag')}</button>
+            ) : deleting ? (
+              <div className="rounded-2xl border border-late/25 bg-late-bg p-3.5">
+                <p className="text-sm">{t('del_report_s')}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <PrimaryButton tone="plain" onClick={() => setDeleting(false)}>{t('cancel')}</PrimaryButton>
+                  <PrimaryButton tone="danger" onClick={async () => ((await live.deleteIssue(id)) ? onClose() : setDeleting(false))}>{t('delete')}</PrimaryButton>
+                </div>
+              </div>
+            ) : issue.status === 'open' && !issue.reopenCount && !issue.seenBy.length ? (
+              <button onClick={() => setDeleting(true)} className="block h-10 text-sm font-semibold text-late">{t('del_report')}</button>
+            ) : null}
+          </section>
+        )}
       </div>
 
       <AnimatePresence>
         {fixing && <FixSheet key="fix" issue={issue} onClose={() => setFixing(false)} />}
-        {rejecting && <RejectSheet key="rej" issue={issue} onClose={() => setRejecting(false)} />}
+        {rejecting && <ReasonSheet key="rej" title={t('reject_title')} placeholder={t('reject_ph')} onSend={(r) => store.rejectFix(id, r)} onClose={() => setRejecting(false)} />}
+        {flagging && live && <ReasonSheet key="flag" title={t('flag_title')} placeholder={t('flag_ph')} onSend={(r) => live.flag(id, r)} onClose={() => setFlagging(false)} />}
       </AnimatePresence>
     </Sheet>
   );
@@ -198,7 +233,10 @@ const Actions: React.FC<{
           <BadgeCheck className="h-6 w-6 shrink-0" />
           <p className="text-[15px] font-bold">{t('verified_fix')}</p>
         </div>
-        <button onClick={() => store.reopen(issue.id)} className="flex h-10 w-full items-center justify-center gap-1.5 text-sm font-semibold text-late">
+        <button
+          onClick={() => (store.live ? onReject() : store.reopen(issue.id))}
+          hidden={!!store.live && (iAmFixer || !mayVote(issue, me) || !!fix?.rejects.includes(me.id))}
+          className="flex h-10 w-full items-center justify-center gap-1.5 text-sm font-semibold text-late">
           <RotateCcw className="h-4 w-4" />
           {t('problem_back')}
         </button>
@@ -225,10 +263,12 @@ const Actions: React.FC<{
           <div className="mt-3 space-y-2">
             <p className="text-sm font-semibold text-check">{t('waiting_confirm', { n: fix.confirms.length, m: CONFIRM_THRESHOLD })}</p>
             <p className="text-[13px] text-ink/70">{t('own_fix_note')}</p>
-            <button onClick={() => store.simulateNeighbours(issue.id)} className="text-[13px] font-semibold text-check underline underline-offset-2">
+            <button hidden={store.mode === 'live'} onClick={() => store.simulateNeighbours(issue.id)} className="text-[13px] font-semibold text-check underline underline-offset-2">
               {t('simulate')}
             </button>
           </div>
+        ) : !mayVote(issue, me) ? (
+          <p className="mt-3 text-sm font-semibold text-check">{t('cannot_vote')}</p>
         ) : voted ? (
           <p className="mt-3 text-sm font-semibold text-check">
             {t('you_voted')} · {t('waiting_confirm', { n: fix.confirms.length, m: CONFIRM_THRESHOLD })}
@@ -250,7 +290,9 @@ const Actions: React.FC<{
   }
 
   const responder = me.role !== 'citizen';
-  const canPostFix = issue.status === 'open' || issue.assignee?.id === me.id;
+  const assigned = issue.status === 'in_progress' && issue.assignee?.id === me.id;
+  // Nobody can sit on a report: once the target date passes, anyone may post a fix.
+  const canPostFix = issue.status === 'open' || assigned || slaOf(issue).level > 0;
 
   return (
     <div className="space-y-2.5">
@@ -276,6 +318,11 @@ const Actions: React.FC<{
             </PrimaryButton>
           )}
         </div>
+      )}
+      {assigned && store.live && (
+        <button onClick={() => store.live?.release(issue.id)} className="h-10 w-full text-sm font-semibold text-muted">
+          {t('release')}
+        </button>
       )}
     </div>
   );
@@ -312,13 +359,14 @@ const EVENT_STYLE: Record<TimelineEvent['type'], string> = {
   reported: 'bg-open',
   verified: 'bg-open',
   taken: 'bg-work',
+  released: 'bg-faint',
   fix: 'bg-check',
   resolved: 'bg-brand-600',
   reopened: 'bg-late',
   comment: 'bg-faint',
 };
 
-const TimelineRow: React.FC<{ e: TimelineEvent; last: boolean }> = ({ e, last }) => {
+const TimelineRow: React.FC<{ e: TimelineEvent; last: boolean; onHide?: () => void }> = ({ e, last, onHide }) => {
   const { t, ago } = useT();
   const Icon = e.role ? ROLE_ICON[e.role] : Eye;
   return (
@@ -337,6 +385,7 @@ const TimelineRow: React.FC<{ e: TimelineEvent; last: boolean }> = ({ e, last })
             </>
           )}
           <span className="shrink-0">{ago(e.at)}</span>
+          {onHide && <button onClick={onHide} className="ml-2 font-semibold text-late">{t('mod_hide')}</button>}
         </p>
       </div>
     </li>
@@ -400,8 +449,9 @@ const FixSheet: React.FC<{ issue: Issue; onClose: () => void }> = ({ issue, onCl
     // Where was the proof photo taken? This is what makes a fake "fixed" harder.
     const p = await getPosition(6000);
     const d = p ? Math.round(distanceM(p.lat, p.lng, issue.lat, issue.lng)) : null;
-    store.submitFix(issue.id, { photo, note: note.trim() || undefined, distanceM: d });
-    onClose();
+    const ok = await store.submitFix(issue.id, { photo, note: note.trim() || undefined, distanceM: d, pos: p });
+    setBusy(false);
+    if (ok) onClose();
   };
 
   return (
@@ -439,13 +489,14 @@ const FixSheet: React.FC<{ issue: Issue; onClose: () => void }> = ({ issue, onCl
   );
 };
 
-const RejectSheet: React.FC<{ issue: Issue; onClose: () => void }> = ({ issue, onClose }) => {
-  const store = useStore();
+const ReasonSheet: React.FC<{ title: string; placeholder: string; onSend: (reason: string) => void; onClose: () => void }> = ({
+  title, placeholder, onSend, onClose,
+}) => {
   const { t } = useT();
   const [reason, setReason] = useState('');
   return (
     <Sheet
-      title={t('reject_title')}
+      title={title}
       onClose={onClose}
       z={60}
       footer={
@@ -454,11 +505,11 @@ const RejectSheet: React.FC<{ issue: Issue; onClose: () => void }> = ({ issue, o
             tone="danger"
             disabled={!reason.trim()}
             onClick={() => {
-              store.rejectFix(issue.id, reason.trim());
+              onSend(reason.trim());
               onClose();
             }}
           >
-            {t('not_fixed')} — {t('send')}
+            {t('send')}
           </PrimaryButton>
         </div>
       }
@@ -470,7 +521,8 @@ const RejectSheet: React.FC<{ issue: Issue; onClose: () => void }> = ({ issue, o
           maxLength={200}
           rows={4}
           autoFocus
-          placeholder={t('reject_ph')}
+          placeholder={placeholder}
+          aria-label={title}
           className="w-full resize-none rounded-xl border border-line bg-card p-4 text-[15px] outline-none focus:border-brand-600"
         />
       </div>

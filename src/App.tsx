@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Camera, CheckCircle2, Eye, Home as HomeIcon, Loader2, Map as MapIcon, Plus, Trophy, User } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useT, type Key } from './lib/i18n';
@@ -6,12 +6,13 @@ import { useStore } from './lib/store';
 import { cn } from './lib/utils';
 import { Home } from './screens/Home';
 import { IssueDetail } from './screens/IssueDetail';
+import { Login } from './screens/Login';
 import { MapScreen } from './screens/MapScreen';
 import { Me } from './screens/Me';
 import { Onboarding } from './screens/Onboarding';
 import { Report } from './screens/Report';
 import { Scores } from './screens/Scores';
-import { Logo } from './ui/bits';
+import { Logo, PrimaryButton } from './ui/bits';
 
 type Tab = 'home' | 'map' | 'scores' | 'me';
 
@@ -22,8 +23,16 @@ const TABS: { id: Tab; key: Key; icon: React.ElementType }[] = [
   { id: 'me', key: 'nav_me', icon: User },
 ];
 
+// A shared link opens one report: /?i=<id>. It is parked so it survives the trip through sign-in.
+const LINK = 'open-issue';
+const linked = new URLSearchParams(location.search).get('i');
+if (linked) {
+  sessionStorage.setItem(LINK, linked);
+  history.replaceState(null, '', location.pathname);
+}
+
 export default function App() {
-  const { ready, state } = useStore();
+  const { ready, state, mode, live } = useStore();
   const { t } = useT();
   const [tab, setTab] = useState<Tab>('home');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -32,7 +41,33 @@ export default function App() {
   const openIssue = (id: string) => {
     setReporting(false);
     setOpenId(id);
+    live?.loadIssue(id);
   };
+
+  const usable = ready && state.onboarded && live?.auth !== 'signed_out' && live?.auth !== 'blocked';
+  useEffect(() => {
+    const id = sessionStorage.getItem(LINK);
+    if (!usable || !id) return;
+    sessionStorage.removeItem(LINK);
+    openIssue(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usable]);
+
+  // Start clean for the next person on a shared phone.
+  useEffect(() => {
+    if (live?.auth !== 'signed_out') return;
+    setOpenId(null);
+    setReporting(false);
+    setTab('home');
+  }, [live?.auth]);
+
+  const notice = live?.notice;
+  const clear = live?.notify;
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => clear?.(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice, clear]);
 
   return (
     <div className="flex h-full justify-center lg:items-center lg:gap-16 lg:p-8">
@@ -60,7 +95,7 @@ export default function App() {
             </li>
           ))}
         </ul>
-        <p className="mt-10 text-xs text-faint">Noida pilot · proof of concept · {t('sample_data').toLowerCase()}</p>
+        <p className="mt-10 text-xs text-faint">Noida pilot{mode === 'demo' && ` · proof of concept · ${t('sample_data').toLowerCase()}`}</p>
       </aside>
 
       <div className="relative flex h-full w-full flex-col overflow-clip bg-paper lg:h-[min(880px,100%)] lg:w-[412px] lg:rounded-[2.4rem] lg:border-[10px] lg:border-ink lg:shadow-2xl">
@@ -68,10 +103,20 @@ export default function App() {
           <div className="flex flex-1 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
           </div>
+        ) : live?.auth === 'signed_out' ? (
+          <Login />
+        ) : live?.auth === 'blocked' ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+            <h1 className="text-xl font-extrabold">{t('blocked_h')}</h1>
+            <p className="text-sm text-muted">{t('blocked_s')}</p>
+            <PrimaryButton tone="plain" onClick={live.signOut} className="mt-4">{t('sign_out')}</PrimaryButton>
+            <button onClick={live.deleteAccount} className="h-11 text-sm font-semibold text-late">{t('del_account')}</button>
+          </div>
         ) : !state.onboarded ? (
           <Onboarding />
         ) : (
           <>
+            {live?.offline && <p role="status" className="safe-top bg-ink px-4 py-2 text-center text-xs font-semibold text-white">{t('offline')}</p>}
             <main className={cn('min-h-0 flex-1', tab === 'map' ? 'overflow-hidden' : 'overflow-y-auto')}>
               {tab === 'home' && <Home key={state.user.role} onOpen={openIssue} onScores={() => setTab('scores')} />}
               {tab === 'map' && <MapScreen onOpen={openIssue} />}
@@ -102,6 +147,15 @@ export default function App() {
               {reporting && <Report key="report" onClose={() => setReporting(false)} onOpen={openIssue} />}
             </AnimatePresence>
           </>
+        )}
+        {notice && (
+          <button
+            role="alert"
+            onClick={() => clear?.(null)}
+            className="absolute inset-x-4 bottom-24 z-[80] rounded-xl bg-ink px-4 py-3 text-left text-sm font-semibold text-white shadow-xl"
+          >
+            {t(notice)}
+          </button>
         )}
       </div>
     </div>

@@ -83,6 +83,7 @@ export const IssueRow: React.FC<{ issue: Issue; onClick: () => void }> = ({ issu
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusPill issue={issue} />
           <OverdueChip issue={issue} />
+          {issue.hidden && <span className="rounded-full bg-late-bg px-2 py-0.5 text-[11px] font-semibold text-late">{t('under_review')}</span>}
         </div>
         <p className="mt-1.5 truncate text-[15px] font-semibold leading-tight text-ink">{issue.title}</p>
         <p className="mt-1 truncate text-xs text-muted">

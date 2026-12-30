@@ -28,12 +28,14 @@ export interface Fix {
   rejects: string[];
 }
 
-export type EventType = 'reported' | 'verified' | 'taken' | 'fix' | 'resolved' | 'reopened' | 'comment';
+export type EventType = 'reported' | 'verified' | 'taken' | 'released' | 'fix' | 'resolved' | 'reopened' | 'comment';
 
 export interface TimelineEvent {
   at: number;
   type: EventType;
   actor: string;
+  /** Set in shared mode, so a moderator can hide a comment. */
+  id?: number;
   role?: Role;
   text?: string;
 }
@@ -59,6 +61,8 @@ export interface Issue {
   reopenCount: number;
   timeline: TimelineEvent[];
   sample?: boolean;
+  /** Taken down, or waiting for a moderator. Only its reporter and admins still see it. */
+  hidden?: boolean;
 }
 
 export interface User {
