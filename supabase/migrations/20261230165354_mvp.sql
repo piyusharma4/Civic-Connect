@@ -9,7 +9,7 @@ create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- reference data
--- Keep in step with src/lib/noida.ts (src/lib/backend.test.ts fails if they drift).
+-- Keep in step with src/lib/noida.ts (supabase/tests/backend.test.ts fails if they drift).
 
 create table public.sectors (id text primary key, lat double precision, lng double precision);
 insert into public.sectors (id, lat, lng) values

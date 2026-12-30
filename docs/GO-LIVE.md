@@ -6,7 +6,11 @@ You need free accounts on [Supabase](https://supabase.com), [Vercel](https://ver
 ## 1. Database
 
 1. In Supabase, create a project. Pick the Mumbai region (`ap-south-1`).
-2. Open **SQL Editor**, paste all of `supabase/migrations/20261230000000_mvp.sql`, and run it once.
+2. Open **SQL Editor** and run each file in `supabase/migrations/` once, in name order.
+
+Supabase's security advisor will then list two kinds of notice. Both are how this app is meant to work:
+"RLS enabled, no policy" (browsers have no table access at all) and "signed-in users can execute
+SECURITY DEFINER function" (those functions check the caller themselves).
 
 ## 2. Google sign-in
 

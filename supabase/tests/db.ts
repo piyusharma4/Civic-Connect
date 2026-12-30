@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
 /** Only the parts of Supabase that the migration leans on. */
@@ -22,7 +22,8 @@ alter default privileges in schema public grant execute on functions to anon, au
 export async function freshDb() {
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
-  await db.exec(readFileSync(new URL('../migrations/20261230000000_mvp.sql', import.meta.url), 'utf8'));
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
   return db;
 }
 
